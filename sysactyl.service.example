@@ -1,0 +1,24 @@
+[Unit]
+Description=Sysactyl Community
+After=network.target
+
+[Service]
+User=sysactyl
+Group=sysactyl
+WorkingDirectory=/opt/sysactyl-community
+StateDirectory=sysactyl
+StateDirectoryMode=0700
+Environment=DATA_DIR=/var/lib/sysactyl
+Environment=PUBLIC_URL=https://cloud.example.com
+ExecStart=/usr/bin/node /opt/sysactyl-community/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+

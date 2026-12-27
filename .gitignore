@@ -1,0 +1,10 @@
+data/
+.env
+*.sqlite*
+*.db*
+node_modules/
+*.log
+.DS_Store
+.env.*
+*.tar.gz
+backups/

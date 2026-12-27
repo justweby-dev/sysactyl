@@ -1,0 +1,8 @@
+*
+!*.mjs
+!public/
+!public/*.css
+!package.json
+!get.sh
+test.mjs
+!GUIDE.md
