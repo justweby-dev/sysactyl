@@ -6,3 +6,7 @@
 !get.sh
 test.mjs
 !GUIDE.md
+!public/roster.js
+!paper/
+!paper/SysactylLive.jar
+!public/icon.png

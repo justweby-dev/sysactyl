@@ -89,10 +89,10 @@ test('Accounts, tickets, credits, purchases, node isolation, port safety, themes
 
  const anon=client()
  assert.match(await anon.get('/guide'),/Run your own hosting panel/)
- for(let num=1;num<=13;num++)assert.match(await anon.get('/guide/'+num),new RegExp('CHAPTER '+num+' / 13'))
+ for(let num=1;num<=16;num++)assert.match(await anon.get('/guide/'+num),new RegExp('CHAPTER '+num+' / 16'))
  assert.match(await anon.get('/guide?q=allowlist'),/Players and moderation/)
  assert.doesNotMatch(await anon.get('/guide?q=%3Cscript%3E'),/<script>/)
- await anon.get('/guide/14',404)
+ await anon.get('/guide/17',404)
  assert.match(await anon.get('/install.sh'),/github.com\/justweby-dev\/sysactyl/)
  assert.match(await anon.get('/features.css'),/sx-person/)
  for(const k of ['terms','privacy','refunds','panel-terms','panel-privacy']){

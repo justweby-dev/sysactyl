@@ -6,5 +6,10 @@ node_modules/
 *.log
 .DS_Store
 .env.*
+settings.properties
+paper/target/
+*.key
+*.pem
 *.tar.gz
 backups/
+!.env.example

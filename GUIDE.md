@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 0.3 alpha is a self-hosted account, credit, ticket and server management panel. It uses one Node.js 24 service and SQLite. You need a separate game host to run real servers. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 0.4 alpha is a self-hosted account, credit, ticket and server management panel. It uses one Node.js 24 service and SQLite. You need a separate game host to run real servers. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -32,19 +32,19 @@ The project owner's example uses the DNS zone swyve.lol with record name getsysa
 
 ## 03 · Install from GitHub
 
-Replace cloud.example.com with your hostname. Run once in a directory with no existing sysactyl folder. Review install.sh before running it with elevated privileges. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. The installer does not edit DNS.
+Replace cloud.example.com with your hostname. Run this inside Bash on your Linux VPS from a directory you control, such as your home folder. Review get.sh and install.sh in the official repository before running them. Running get.sh without a hostname opens a menu. Append --proxy when another service owns ports 80 or 443. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. The installer does not edit DNS.
 
 ```sh
-git clone https://github.com/justweby-dev/sysactyl.git && cd sysactyl && sudo bash install.sh cloud.example.com
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com
 ```
 
 For the project owner, the first installation command is below.
 
 ```sh
-git clone https://github.com/justweby-dev/sysactyl.git && cd sysactyl && sudo bash install.sh getsysactyl.swyve.lol
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) getsysactyl.swyve.lol
 ```
 
-Use only one command. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
+Use only one command. After installation, enter the new folder with cd sysactyl. Run bash manage.sh for status, backups, updates, restart, logs or resuming a stopped installation. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
 
 ## 04 · If Nginx or Caddy already serves other websites
 
@@ -61,6 +61,7 @@ location / {
     proxy_pass http://127.0.0.1:3030;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
 }
 ```
 
@@ -79,7 +80,13 @@ sudo docker compose ps
 curl -fsSL https://cloud.example.com/install.sh | head -n 5
 ```
 
-Only after the project owner's DNS and HTTPS are working can others use this second installation path. The hostname at the end belongs to the new operator. The downloaded script clones the main branch. Inspect it before running it. A GitHub clone works independently of that domain.
+After DNS, HTTPS and the installer check succeed, a curl request at the root of the domain opens the setup script. A browser gets the panel. The explicit /install.sh path always serves the script. Bypass page caching and browser challenges for the installer. Confirm the response is the expected Bash file before sharing the command. Other operators should enter their own hostname at the prompt.
+
+```sh
+bash <(curl -fsSL https://getsysactyl.swyve.lol)
+```
+
+To save the installer for inspection first, use the following alternative. The downloaded script clones the main branch.
 
 ```sh
 curl -fsSL https://getsysactyl.swyve.lol/install.sh -o sysactyl-install.sh
@@ -91,7 +98,7 @@ bash sysactyl-install.sh cloud.example.com
 
 Set the brand and announcement in Workspace. Review registration before opening it. Use Users & credits to create a customer and a staff account. For a trial, give the customer 500 credits with a clear reason. Under Prices & rewards set the daily award, sign-up amount and prices. Use Vouchers for a limited code.
 
-Log in as the customer in a second browser profile. Claim the daily reward in Wallet, then use Store, Cart, Confirm purchase and Orders. Buying a slot raises the account limit. Check the credit ledger and remaining capacity. There is no cash checkout, ad verification or Linkvertise payout in this version.
+Log in as the customer in a second browser profile. Claim the daily reward in Wallet, then use Store, Cart, Confirm purchase and Orders. Buying a slot raises the account limit. Check the credit ledger and remaining capacity. Credits are internal units. There is no cash checkout. Chapter 16 covers optional video and Linkvertise rewards.
 
 ## 07 · Nodes, allocations and server requests
 
@@ -99,11 +106,11 @@ Under Free plan & uptime set default quotas, the queue switch, the displayed upt
 
 Create a node in Nodes. Save its location, hostname, ports and capacities. Open the individual node's Allocations page. Add an IP you control and an available port or range. Example ports are 25565 and 25570-25575. This inventory does not bind ports or configure Wings. Verify the real allocation on the game host.
 
-As the customer choose Servers and Request server. Enter the name, game, RAM and storage. As owner review Server queue. Provision the game server on Pterodactyl and grant the customer appropriate access there. Link its eight-character server ID from the console URL. Once Ready, assign its allocation under the selected node. The customer can then open their external console from Servers.
+As the customer choose Servers and Request server. Enter the name, game, RAM and storage. For automatic deployment follow chapter 14. For a manual request open Server queue as owner. Provision the game server on Pterodactyl and grant the customer appropriate access there. Link its eight-character server ID from the console URL. Once Ready, assign its allocation under the selected node. The customer can then open their external console from Servers.
 
 ## 08 · Players and moderation
 
-Choose Servers, a Ready server, Players and Update roster. Enter Java player names separated by commas or paste the names from the list command. Type NONE for an empty roster. To include metrics use one player per line. A snapshot is manual. Refresh it when players join or leave.
+For a live Paper server see chapter 15. For manual tracking choose Servers, a Ready server, Players and Update roster. Enter Java player names separated by commas or paste the names from the list command. Type NONE for an empty roster. To include metrics use one player per line. A snapshot is manual. Refresh it when players join or leave.
 
 ```text
 Alex | 36 | 48 | Overworld | survival
@@ -148,7 +155,7 @@ Appearance lets each account select Ember, Iris, Lagoon, Sky, Sakura or Frost an
 
 ## 12 · Backup, update and recovery
 
-In the installation folder run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
+In 0.4, run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
 
 ```sh
 umask 077
@@ -196,3 +203,92 @@ sudo docker compose logs --tail=60 caddy
 Use the Caddy command only in edge mode. An unexpected hostname or rejected form usually means the browser URL, DOMAIN, forwarded Host or HTTPS origin disagree. A missing Players button means the server has not been linked as Ready. A missing Send to console button means one of the optional connection settings or the server binding is absent or mismatched.
 
 If the public installer link does not work, use the GitHub installation path. When reporting an issue include the current commit, OS, installation mode, steps to reproduce and redacted logs. Exclude .env, tokens, cookies, private customer details, passwords and database files.
+
+## 14 · Automated Wings deployments
+
+Use an existing Pterodactyl 1.x panel with a working Wings node, a tested egg and free allocations. Sysactyl calls the panel's Application API. Your game panel installs and runs the server on Wings. Installing Sysactyl alone does not install Wings or create Pterodactyl accounts.
+
+First create a dedicated Application API key for the user and allocation lookups and for reading and creating servers. Restrict the key to the Sysactyl host where possible. Keep the key on the VPS. The console connection in chapter 9 uses a separate client key. Use a test node with conservative quotas first.
+
+In the Sysactyl installation folder run sudoedit .env. Keep DOMAIN and COMPOSE_PROFILES, add these settings with your own values and save. The origin must be HTTPS with no trailing slash, API path or credentials.
+
+```text
+PTERO_APP_URL=https://panel.example.com
+PTERO_APP_KEY=your-private-application-key
+```
+
+```sh
+sudo chmod 600 .env
+sudo docker compose up -d --force-recreate app
+```
+
+As owner, open Free plan & uptime. Set the same HTTPS origin, enable the queue and set safe slot, RAM and disk limits. Under Nodes add the local node with its real capacity. Add an unassigned allocation with the exact IP and port used in Pterodactyl. Do not use the allocation alias as the IP.
+
+Open Users & credits, select a customer and verify the numeric Pterodactyl user ID belongs to that person. Link a regular account. An administrator account cannot be used as a deployment target.
+
+Open Provisioning at /automation. Map the local node to the external node ID. Set a plan name, numeric egg ID, CPU percentage, permitted Docker image and startup command. Copy the required non-secret egg variables into the environment field as a JSON object of strings. Use {} only if the egg has no required variables. Profile values are saved in the panel database. Choose whether to start after install, enable automatic provisioning and save.
+
+Sign in as a linked customer and request the automatic plan from Servers. Choose a small trial server, then inspect Provisioning as owner. Waiting means the worker has a queued request. Checking means a reserved request needs confirmation from Pterodactyl. Installing means Wings is still working. Ready links the game console. Verify the remote owner, port and resource limits there before inviting customers.
+
+If a server goes to Review, open Pterodactyl and search for the external ID shown on the job. Check remote API permissions, node status, egg variables and allocation availability. Use Check remote to reconcile a reserved request. A timeout may have occurred after creation. Release a reservation only after confirming there is no remote server with that external ID. For an unsubmitted job you can retry using the current profile after correcting its settings.
+
+One automatic deployment profile is active at a time. Manual requests can use other templates. Pausing the worker pauses further checks and submissions. It does not undo a request already sent. Retire remote servers in Pterodactyl before releasing their local links. The uptime label alone does not enforce a schedule.
+
+## 15 · Live Paper players
+
+The live feed targets Minecraft Java on Paper 1.21.4 with Java 21. It sends an outbound HTTPS request every 100 ticks, roughly five seconds at normal speed. Allow the game server to reach the panel hostname over HTTPS. Keep clocks synchronized on both servers. No extra inbound port is needed.
+
+The downloadable alpha JAR was compiled against local API signatures for this release. Build against Paper's actual API with Maven and Java 21 and test on a private server before production. From the repository root run the following and use paper/target/SysactylLive.jar on the game server.
+
+```sh
+cd paper
+mvn clean package
+```
+
+Open Servers, select a Ready server you control, open Players and expand Live player feed. Select Download plugin for the bundled build or use your own Maven build. Stop the game server. Put one copy in plugins/SysactylLive.jar.
+
+Choose Download settings. Create the folder plugins/SysactylLive and put the private file at plugins/SysactylLive/settings.properties. Generating another settings file revokes the previous token. Never post this file in tickets, screenshots or Git. Start Paper and check the game console for the feed startup message.
+
+Join the game and reopen Players. Check names, ping, minutes, worlds, game modes, capacity and TPS. The browser pauses polling while you edit or review an action. The feed accepts up to 500 players with standard Java names. Live snapshots expire from the view after 30 seconds. Manual profiles and moderation records can persist. Stats are reported by the game host and should not determine credit payouts.
+
+If the feed is stale, check the plugin load message, current settings file, system clocks, certificate, firewall and reverse proxy forwarding of Authorization. Disconnect invalidates the key. Remove the plugin or stop it on the game server as well. Chapter 9 covers moderation commands separately.
+
+## 16 · Verified ad and Linkvertise rewards
+
+Both providers start disabled. Use only campaigns where your provider explicitly allows these rewards for your audience. Review age, region and consent requirements. Update the published policies to match your choices before switching anything on. Existing custom policies remain under your control.
+
+For video ads create a Lootably placement with Offers API access and whole-number currency rewards. Configure the approved, pending and rejected conversion webhooks to POST to the same endpoint below. Use the placement's webhook secret of at least 16 characters. The backend checks the secret, type, placement, customer identifier and transaction ID. It uses the currency reward returned by the provider.
+
+```text
+https://cloud.example.com/rewards/lootably
+```
+
+For Linkvertise create an eligible link with Anti-Bypassing enabled. Set its final destination to the second address below. Substitute your exact Sysactyl hostname. Use a dedicated publisher setup because the verification response only confirms a code. Do not share this verification token with unrelated links.
+
+```text
+https://cloud.example.com/rewards/linkvertise
+```
+
+In the Sysactyl folder run sudoedit .env. Keep the installer settings, add only the providers you use and replace the examples. LINKVERTISE_URL is the public monetized link, separate from the destination above. Use the exact URL. Keep all API keys, tokens and webhook secrets private.
+
+```text
+LOOTABLY_PLACEMENT_ID=your-placement
+LOOTABLY_API_KEY=your-private-offers-key
+LOOTABLY_WEBHOOK_SECRET=your-private-webhook-secret
+LINKVERTISE_URL=https://linkvertise.com/your-publisher/your-task
+LINKVERTISE_TOKEN=your-private-anti-bypassing-token
+```
+
+```sh
+sudo docker compose up -d --force-recreate app
+```
+
+In Compose the app trusts the last X-Forwarded-For entry. Keep port 3030 private, preserve Host and have your trusted HTTPS proxy overwrite the client IP header. With several upstream proxies, configure trusted sources at the edge first. Avoid logging the hash query parameter on the Linkvertise callback path.
+
+Open /campaigns as owner. Check the displayed callback addresses. Enable each configured campaign, set Linkvertise credits and cooldown and set the combined daily limit. A configured badge checks for local settings only. Use provider-approved test procedures to verify a completion before opening access.
+
+Customers choose Earn credits from Wallet. Load video ads sends the visitor IP, user agent and a random account identifier to Lootably to find single-step videos. Availability varies. A click or video timer cannot issue credit. Pending conversions wait for approval. Each approved transaction can be credited once.
+
+For Linkvertise start a task from Earn credits, follow the link and return in the same signed-in browser within 30 minutes. The provider must add a valid hash to the return URL. Sysactyl checks the code with Linkvertise before accepting it. A code can be used once. If verification fails, restart the task instead of copying a return URL between accounts.
+
+Check the wallet and event log together. The daily cap resets at midnight UTC. Verified events that exceed the limit or belong to an inactive account go to Review. Release credits only after checking the account and limit. If a credited conversion is later rejected it becomes Disputed. Investigate it in the provider dashboard before making any manual balance adjustment. Turning off video offers blocks new loads. Existing authenticated conversion callbacks can still settle.

@@ -1,0 +1,18 @@
+/* Sysactyl · Community */
+:root {
+  --sys-accent: #ff6936;
+  --sys-ink: #121314;
+  --sys-panel: #1d1e1f;
+  --sys-cream: #fff4e2;
+  --sys-muted: #acadae;
+  --sys-display: "Space Grotesk", sans-serif;
+  --sys-body: "DM Sans", sans-serif;
+  --sys-mono: "DM Mono", monospace;
+  --sys-dot: 1.4px;
+  --sys-pitch: 20px;
+  --sys-radius: 16px;
+}
+.sys-primary { background: var(--sys-accent); color: var(--sys-ink); }
+.sys-surface { background: var(--sys-panel); color: var(--sys-cream); }
+.sys-kicker { font: 400 .875rem var(--sys-mono); letter-spacing: .05em; }
+.sys-title { font: 700 clamp(2rem, 6vw, 5rem)/1 var(--sys-display); letter-spacing: -.045em; }

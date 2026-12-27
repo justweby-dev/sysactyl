@@ -1,98 +1,132 @@
+![Sysactyl Community · Game server hosting](brand/github-header.png)
+
 # Sysactyl Community
 
-A self-hosted alpha for small hosting communities. It has a shared SQLite database and three account roles. It includes no live credentials, tracking, ad network or paid dependency.
+**A self-hosted panel for game hosting communities.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
 
-## Install on a VPS
+[Installation guide](GUIDE.md) · [Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Brand assets](brand) · [MIT license](LICENSE)
 
-Read the [step-by-step guide](GUIDE.md). Use a Linux VPS with Git, Docker Engine and Docker Compose v2. On supported Ubuntu systems the installer can offer missing Docker packages through apt. Point the DNS record at this VPS and make TCP 80 and 443 reachable. Review the script before running it. Replace cloud.example.com with a hostname you control.
+> **0.4 alpha** · Start with a private test group. Sysactyl runs on a Linux VPS. Automatic server creation requires an existing Pterodactyl panel with Wings. Optional integrations start disabled.
 
-```sh
-git clone https://github.com/justweby-dev/sysactyl.git && cd sysactyl && sudo bash install.sh cloud.example.com
+## Install on your VPS
+
+Point a hostname you control at the VPS. Open SSH, switch to your own home directory and run the command in **Bash**. Review the [bootstrap](get.sh) and [installer](install.sh) before running code with elevated privileges.
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh)
 ```
 
-Use --proxy after the hostname if you already run an HTTPS reverse proxy. This publishes the app to 127.0.0.1:3030 and skips the bundled Caddy service. See the [proxy example](GUIDE.md#04--if-nginx-or-caddy-already-serves-other-websites). If using the ZIP, enter the extracted folder and run just the installer part.
+Choose a mode and enter your hostname, such as `cloud.example.com`.
 
-On a fresh installation the setup command shows a random owner password once. Change it in Account. Open /guide for the full guide and /policies for the owner editor. After HTTPS is working the /install.sh route serves [get.sh](get.sh), a short GitHub bootstrap that takes each new operator's own domain. Keep .env private. Never commit customer records, keys or backups.
+| Choose | Use it when | What happens |
+| --- | --- | --- |
+| **1 · Fresh VPS** | TCP 80 and 443 are available | Caddy serves the panel and requests HTTPS |
+| **2 · Existing proxy** | Nginx or Caddy already runs here | The panel listens on 127.0.0.1:3030. Connect your HTTPS virtual host |
+| **3 · Check** | You want to inspect the release first | Validates the hostname, files and local configuration |
+| **0 · Exit** | You want to stop | Leaves the checkout in place |
 
-## What changed in 0.3
+The bootstrap downloads the public repository into `sysactyl/`. It can offer Git and Docker packages on apt-based systems. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. DNS and firewall settings stay under your control.
 
-- **Players** opens from every Ready server. Import a Java player snapshot, search, review history, manage bans and allowlists, change game modes or send a private message. Verify commands manually or configure the optional Pterodactyl Client API bridge with explicit bindings in [the guide](GUIDE.md). Online status, ping and duration are manual snapshots.
-- **Policy editor** gives owners separate drafts, previews, publication dates and one previous version for [hosting terms](policies/terms.md), [hosting privacy](policies/privacy.md), [refunds](policies/refunds.md), [panel terms](policies/panel-terms.md) and [panel privacy](policies/panel-privacy.md). Public routes are /legal/terms, /legal/privacy, /legal/refunds, /legal/panel-terms and /legal/panel-privacy. Templates are visible by default and labeled for review. Adapt them to your practices and jurisdiction before welcoming customers.
-- **Guide** includes 13 searchable public chapters for owners and customers. Visit /guide without a login.
+**Already know your hostname?** Replace the example below. Omit `--proxy` to use bundled Caddy.
 
-## Start locally
-
-Use Node.js 24. Extract the ZIP, open a terminal in the `sysactyl-community` folder and run
-
-```sh
-node server.mjs
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com --proxy
 ```
 
-Visit http://127.0.0.1:3030 in the same machine's browser. The first launch prints the username `owner` and a randomly generated password in your terminal. Change that password under **Account**. Keep your terminal private. If you run the server again it reuses the same database. There are no npm packages to install.
+Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 16-chapter manual.
 
-## Test on your VPS from Windows
+<details>
+<summary>Inspect a checkout and run a dry check</summary>
 
-Use a regular Linux account with Node 24 and unzip installed. From the folder on Windows containing the ZIP, replace the example login with yours in both commands.
-
-```powershell
-scp Sysactyl-Community.zip youruser@your-vps:~/
-ssh -L 3030:127.0.0.1:3030 youruser@your-vps
+```bash
+git clone https://github.com/justweby-dev/sysactyl.git
+cd sysactyl
+less get.sh install.sh compose.yaml
+bash install.sh cloud.example.com --check
+bash install.sh cloud.example.com
 ```
 
-Then run this on your VPS for a first install.
+The dry check validates local inputs only. Add `--proxy` to both commands for an existing web server.
 
-```sh
-unzip Sysactyl-Community.zip && cd sysactyl-community && node server.mjs
-```
+</details>
 
-Keep the SSH window open, then open http://127.0.0.1:3030 in Windows. The tunnel sends your browser connection to the panel on your VPS. Stop with Ctrl+C. For a later launch, use `cd ~/sysactyl-community && node server.mjs`.
+<details>
+<summary>Connect an existing HTTPS proxy</summary>
 
-## Try the workflow
+For Nginx, see [chapter 4](GUIDE.md#04--if-nginx-or-caddy-already-serves-other-websites). For an existing Caddy installation, add the following site block and reload after checking the configuration.
 
-1. Open **Cloud manager → Users & credits → New user**. Create one customer and one staff member. Send initial passwords privately and have each user change theirs. Alternatively, enable self-registration under **Workspace**. It starts off.
-2. Open a customer's **Manage** page. Add credits as a bonus, deduct them or set the balance to an exact amount. The reason appears in the customer's wallet. You can edit resource limits, reset passwords, change a role or suspend access. Suspending access here leaves external servers running.
-3. **Prices & rewards** sets the sign-up bonus, daily reward, and prices for server slots, RAM and storage. **Vouchers** creates limited codes. Each account can redeem a code once. Daily rewards reset at midnight UTC. Credits are internal units with no cash value.
-4. Sign in as the customer in another browser profile. Open **Wallet**, claim a reward, then use **Store → Cart → Confirm purchase**. Orders increase account limits. The order list and credit ledger show the purchase. No real payments are processed.
-5. Open **Request server**. A request reserves one slot, memory and disk. Customers see their position under **Servers**. The owner can pause new requests in **Free plan & uptime**, select resource defaults for new accounts and enter an uptime label. This label describes your schedule. Configure actual start and stop times on the host.
-6. To fulfill a request, provision its server separately, give that customer permission on Pterodactyl, and set the HTTPS panel origin under **Free plan & uptime**. Use **Server queue → Link server** with the eight-character ID after `/server/` in that server's URL. **Servers → Open server → Open console** opens Pterodactyl with its own login. Declining or retiring a request returns its reserved quota. Retirement removes the link only. Manage the real server separately.
-7. From **Servers → Get support**, submit a ticket. In the staff session use **Support inbox** to assign it, change priority, reply or save an internal note. Return to the customer session and refresh to see the reply. Staff notes stay in staff views. **Ticket settings** controls new tickets, reopening and the open ticket limit.
-8. The duck logo returns to the dashboard. On a phone use the bottom tabs and the top-left menu.
-
-## Nodes and themes in 0.2
-
-- Owners can open **Nodes → New node** and enter a location, hostname, daemon and SFTP ports, and capacity. Each node has its own **Overview**, **Settings**, **Configuration**, **Allocations** and **Servers** pages. The overview uses your saved inventory to calculate reservations. Available means you have not marked the node for maintenance.
-- Select a node before opening **Allocations**. Add a single IP and ports such as `25565, 25570-25575`. IPv4 and IPv6 are supported. Each batch can include 512 ports. A node holds up to 4,096 records. Optional aliases appear on the customer's server page. The form rejects an entire batch when any entry conflicts.
-- Open a free row and select a server already marked Ready in **Server queue**. Linking a port reserves that server's resources on the selected node. A server can hold several ports on one node. Release its ports before moving it. Retiring the server link releases its ports. Only empty nodes can be removed.
-- The owner manages inventory here. Actual IP bindings, SFTP and daemon configuration, maintenance windows and firewall rules still belong to the host. Keep the records aligned with your hosting panel. No Wings credentials are needed.
-- Go to **Account → Appearance** and choose Ember, Iris, Lagoon, Sky, Sakura or Frost. Pick a solid background, fine dots or bold dots. Choose **Save appearance** to apply the preference to your account across browsers.
-- For an upgrade, stop the old process and back up the data directory. Extract the new files into a clean folder, keep the same DATA_DIR or copy the stopped data directory into the new folder, then restart the app. It adds the inventory and preference tables automatically. Your existing accounts, tickets and credits stay in the database.
-
-## Run behind HTTPS
-
-For a native deployment without Docker use one Node process and a persistent directory on a single VPS. The application listens on 127.0.0.1. Keep port 3030 private. For a shared pilot, configure a reverse proxy that terminates HTTPS, preserves the Host header, and forwards to 127.0.0.1:3030. Set PUBLIC_URL to the exact HTTPS origin visitors use. A different origin will cause form submissions to fail.
-
-For an existing Caddy installation with DNS pointing at the VPS, an example site block is
-
-```caddyfile
+```caddy
 cloud.example.com {
     reverse_proxy 127.0.0.1:3030
 }
 ```
 
-Launch as an unprivileged user after replacing the example domain.
+Keep TCP 3030 private. Preserve the request Host and set the client IP header at your trusted proxy. Keep the installer, private pages and callbacks outside shared page caches.
 
-```sh
-PUBLIC_URL=https://cloud.example.com node server.mjs
+</details>
+
+<details>
+<summary>Offer the short installer on your own domain</summary>
+
+After the first GitHub install, the panel returns the login page to web browsers and the bootstrap script to curl at the same address. The explicit `/install.sh` path always serves the script. Under the project hostname, use this form **only after** DNS, HTTPS and the public installer check have passed.
+
+```bash
+bash <(curl -fsSL https://getsysactyl.swyve.lol)
 ```
 
-For a persistent Linux service, see `sysactyl.service.example`. Adjust the account, paths, Node binary and domain first. Launch once in a private terminal as the service user with the same DATA_DIR by running `node server.mjs setup`. This creates the first password outside the service log. If the database already has an owner, setup leaves it unchanged. Keep the data directory private and writable by the service user.
+Each new operator enters their **own** hostname. The installer fetches this repository's main branch. When hosting a fork, review the pinned upstream in `get.sh` and `manage.sh`.
 
-## Operations and limits
+</details>
 
-- Test with `node --test test.mjs`. The test creates a separate temporary database, signs in four accounts and covers tickets, permissions, adjustments, rewards, orders, reservations and console links.
-- DATA_DIR defaults to the data folder beside server.mjs. PORT defaults to 3030. To change ports set PORT and update the tunnel or proxy. To back up, stop the app, copy the entire data folder including any SQLite side files to private storage, and restart. Test restoring a copy before relying on it.
-- For owner recovery stop the app, run `node server.mjs reset-owner` privately as the same service account with the same DATA_DIR, then restart. This invalidates the owner's sessions. Sign in and change the printed password.
-- This is an early release. Use a small group first. Review access controls, retention, backups, registration abuse and request limits before open registration. It has no email verification, automated game provisioning, live Wings connection, ad verification, Linkvertise integration or enforced uptime schedule. Do not use credits for real money.
-- Only the separate design preview has simulated infrastructure features. The alpha implements the workflows listed above. They have separate data.
-- For distribution, share the clean source archive. Exclude data, logs, environment files and credentials. This repository uses the MIT license in LICENSE. The included fonts retain their notices in FONT-LICENSES.txt. GitHub's guide is at https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository
+## What you can run
 
+| Area | Included | Connect separately |
+| --- | --- | --- |
+| **Cloud** | Accounts, role permissions, server quotas, a request queue and console links | Game infrastructure and runtime schedules |
+| **Provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
+| **Players** | Manual roster, moderation history, bans, allowlists and reviewed commands | Paper plugin for live players, ping, TPS, world and mode. Scoped client key for console actions |
+| **Store** | Daily credits, vouchers, adjustable balances, a cart, orders, slots, RAM and disk | No cash checkout. Credits are internal units |
+| **Rewards** | Optional video and link tasks, server-side confirmation, cooldowns, daily caps and owner review | Eligible Lootably and Linkvertise publisher accounts |
+| **Support** | Customer tickets, staff inbox, private notes and activity history | Owner sets staff access and support details |
+| **Identity** | Themes, visual patterns and separate editable hosting and panel policies | Publish your own operator details and retention practices |
+
+Configure providers through the private `.env` file. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
+
+## Operate an installation
+
+From the original checkout, open the maintenance menu.
+
+```bash
+cd ~/sysactyl
+bash manage.sh
+```
+
+| Command | Result |
+| --- | --- |
+| `bash manage.sh status` | Shows services, DNS and HTTP checks |
+| `bash manage.sh backup` | Briefly pauses the app and checks a private database archive |
+| `bash manage.sh update` | Fetches changes, asks before installing, backs up and fast-forwards main |
+| `bash manage.sh restart` | Restarts existing containers |
+| `bash manage.sh logs` | Shows recent service logs |
+| `bash manage.sh resume` | Continues installation with the original hostname and mode |
+
+Keep a separate protected copy of `.env` and an off-host backup. An app archive excludes game files and external services. [Recovery and upgrades](GUIDE.md#12--backup-update-and-recovery) covers earlier versions and resetting the owner password. To apply new environment values use `sudo docker compose up -d --force-recreate app`.
+
+## Develop locally
+
+Use Node.js 24. The panel runs on the built-in HTTP server and SQLite. There are no npm packages to install.
+
+```bash
+npm test
+npm start
+```
+
+Open [the local panel](http://127.0.0.1:3030) on the same machine. The first launch prints an owner password once. The local data directory defaults to `./data`. Keep the same `DATA_DIR` when upgrading. Use a single application process for this alpha.
+
+Tests start a temporary HTTP server and SQLite database. External API replies are fixtures. Before public use, verify a real trial deployment, a live player join and leave, and provider-approved test conversions. The [Paper module](paper) targets Java 21 and Paper 1.21.4. Rebuild with `cd paper && mvn clean package` against the actual API before production. The bundled alpha JAR used local API signatures.
+
+## Contribute
+
+Open a [bug report](https://github.com/justweby-dev/sysactyl/issues) with your version, installation mode, expected result and steps to reproduce. Redact logs first. Never post credentials, private user data or a database. For changes, include a regression test and update the operator guide where relevant.
+
+Sysactyl is an independent community project. The code is distributed under [MIT](LICENSE). See [font notices](FONT-LICENSES.txt) for bundled typefaces. The software is free to self-host. Infrastructure, domain registration and provider charges are separate.

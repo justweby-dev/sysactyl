@@ -1,0 +1,9 @@
+.sx-setup{display:block;background:var(--t-card);border:1px solid var(--nk-line);border-radius:14px;padding:18px 22px;margin:10px 0}
+.sx-setup summary{cursor:pointer;font-weight:700;color:var(--t-hot);line-height:1.5}
+.sx-setup p,section>code{font-size:14px;line-height:1.6;color:var(--nk-muted)}
+section>code{display:block;background:var(--t-base);padding:12px 15px;border-radius:9px;color:#f0f1f4;font:14px/1.6 Mono,monospace;overflow-wrap:anywhere;user-select:all}
+.sx-setup[open]>summary{padding-bottom:8px}
+.sx-setup .actions,section .actions{row-gap:9px}
+.sx-players[data-feed] .sx-top small{color:#b4cfc5}
+.sx-players[data-feed]{scroll-margin-top:84px}
+@media(max-width:680px){.sx-setup{padding:14px}.sx-setup .actions>*{flex:auto}.sx-setup button{width:100%}.sx-setup input{font-size:16px}}

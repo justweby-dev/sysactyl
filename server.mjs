@@ -1,3 +1,6 @@
+import {provisioning} from './provisioning.mjs'
+import {telemetry} from './telemetry.mjs'
+import {rewards} from './rewards.mjs'
 import {NodeKit} from './nodekit.mjs'
 import {fileURLToPath} from 'node:url'
 import http from 'node:http'
@@ -14,8 +17,9 @@ const port=Number(process.env.PORT||3030)
 const base=new URL(process.env.PUBLIC_URL||`http://127.0.0.1:${port}`)
 const tls=base.protocol==='https:'
 if(base.href!==base.origin+'/'||(!tls && !['http://127.0.0.1:'+port,'http://localhost:'+port].includes(base.origin)))throw Error('Use an HTTPS origin without a path or leave PUBLIC_URL unset')
+const favicon=readFileSync(new URL('./public/icon.png',import.meta.url))
 const installer=readFileSync(new URL('./get.sh',import.meta.url))
-const css=Object.fromEntries(['app','assets','nodes','features'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
+const css=Object.fromEntries(['app','assets','nodes','features','integrations'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
 const dir=process.env.DATA_DIR||fileURLToPath(new URL('./data',import.meta.url))
 mkdirSync(dir,{recursive:true,mode:0o700})
 const db=new DatabaseSync(dir+'/sysactyl.sqlite')
@@ -112,7 +116,7 @@ function fleet(){
 function machines(nodes){
  const ownerOf=new Map()
  for(const n of nodes)for(const a of n.ports)if(a.server)ownerOf.set(a.server,n.id)
- return all("SELECT s.id,s.name,s.ram,s.disk,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE s.state='Ready'").map(row=>({...row,id:String(row.id),node:ownerOf.get(String(row.id))}))
+ return all("SELECT s.id,s.name,s.ram,s.disk,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE s.state='Ready' OR (s.state='Queued' AND EXISTS(SELECT 1 FROM wings_jobs j WHERE j.sid=s.id AND j.port IS NOT NULL))").map(row=>({...row,id:String(row.id),node:ownerOf.get(String(row.id))}))
 }
 function writeNode(node){
  run('UPDATE infra SET body=? WHERE id=?',JSON.stringify(node),+node.id)
@@ -166,6 +170,29 @@ function action(u,p,c,key,encoded){
  const done=(url,msg)=>{run('UPDATE sessions SET flash=? WHERE key=?',msg,key);return url}
 
 
+
+
+ if(a==='linkStart'){
+   earn.start(u,key)
+   return done('/earn','Task opened for 30 minutes. Follow the link below and return in this browser.')
+ }
+ if(a==='liveDisconnect'){
+   const id=int(p.serverId);assigned(id,u.id)
+   live.remove(id)
+   return done(`/servers/${id}/players`,'Feed key revoked. Manual roster enabled.')
+ }
+ if(['wingsSave','wingsUser','wingsRetry','earnConfig','creditReview'].includes(a)){
+   permitted(owner)
+   if(a==='wingsSave')wings.save(p,c)
+   if(a==='wingsUser')wings.map(p)
+   if(a==='wingsRetry')wings.retry(p)
+   if(a==='earnConfig')earn.configure(p,c)
+   if(a==='creditReview')earn.review(int(p.id))
+   audit(({wingsSave:'Updated provisioning',wingsUser:'Updated account mapping',wingsRetry:'Reviewed deployment',earnConfig:'Updated reward settings',creditReview:'Released verified reward'})[a]+(p.id?' #'+String(p.id).slice(0,12):''))
+   if(a==='wingsUser')return done('/user/'+p.id,'Pterodactyl account mapping saved.')
+   return done(a.startsWith('wings')?'/automation':'/campaigns',a.endsWith('Retry')?'Deployment review saved.':'Changes saved.')
+ }
+
  if(a==='legal'){
    permitted(owner)
    const state=lawState()
@@ -180,10 +207,12 @@ function action(u,p,c,key,encoded){
  if(a==='player'){
    const id=int(p.serverId)
    assigned(id,uid)
-   const state=directory(id)
+   const {state,feed}=live.read(id)
+   check(!feed||p.op!=='import','Disconnect live stats before replacing the roster.')
+   check(!feed||feed.fresh||!['prepare'].includes(p.op),'Wait for a fresh snapshot.')
    let msg
    try{msg=Players.mutate(state,p)}catch(err){check(false,err.message)}
-   writeDirectory(id,state)
+   writeDirectory(id,live.compact(state,id))
    audit(`Server #${id} · players · ${p.op}`)
    return done(`/servers/${id}/players`,msg)
  }
@@ -243,11 +272,16 @@ function action(u,p,c,key,encoded){
    check(c.queue,'New requests are paused.')
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
-   const id=run("INSERT INTO servers(uid,name,game,ram,disk,state,ts) VALUES(?,?,?,?,?,'Queued',?)",uid,name,text(p.game,1,70),ram,disk,now).lastInsertRowid
+   const auto=p.mode==='auto'
+   if(auto)check(wings.ready(),'This plan is paused.')
+   const id=run("INSERT INTO servers(uid,name,game,ram,disk,state,ts) VALUES(?,?,?,?,?,'Queued',?)",uid,name,auto?c.wings.name:text(p.game,1,70),ram,disk,now).lastInsertRowid
+   if(auto){wings.enqueue(id);return done('/servers/'+id,'Provisioning queued. Your resources are reserved.')}
    return done('/servers/'+id,'Request queued. Resources are reserved until staff review.')
  }
  if(a==='cancel'){
    let id=int(p.id)
+   notFound(get("SELECT id FROM servers WHERE id=? AND uid=? AND state='Queued'",id,uid))
+   wings.manual(id)
    check(run("UPDATE servers SET state='Cancelled' WHERE id=? AND uid=? AND state='Queued'",id,uid).changes,'This request is no longer pending.')
    return done('/servers','Request cancelled. Resources released.')
  }
@@ -290,6 +324,7 @@ function action(u,p,c,key,encoded){
  }
  permitted(owner)
  if(NodeKit.operations.includes(a)){
+   wings.protectNode(p)
    const nodes=fleet(),servers=machines(nodes)
    const next=a==='nodeCreate'?String(run("INSERT INTO infra(body) VALUES('{}')").lastInsertRowid):''
    const result=NodeKit.change(nodes,servers,p,next)
@@ -303,6 +338,10 @@ function action(u,p,c,key,encoded){
    notFound(v)
    const state=choice(p.state,['Ready','Declined','Retired'])
    check(v.state==='Queued'&&state!=='Retired'||v.state==='Ready'&&state==='Retired','Request already processed.')
+   if(state==='Retired'){
+     check(!wings.job(id)||p.confirm===v.ref,'Verify the remote server is removed before retiring the local link.')
+     live.remove(id)
+   }else wings.manual(id)
    let ref=null
    if(state==='Ready'){
      check(c.panel&&/^[a-f0-9]{8}$/i.test(p.ref||''),'Set the panel URL and enter an eight-character Pterodactyl server ID.')
@@ -372,7 +411,9 @@ function action(u,p,c,key,encoded){
      for(let k of ['freeRam','freeDisk','freeSlots'])c[k]=int(p[k],0,10000)
      c.uptime=text(p.uptime,1,65)
      check(!p.panel||/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?\/?$/i.test(p.panel)&&URL.canParse(p.panel),'Use an HTTPS panel URL without a path.')
-     c.panel=p.panel?new URL(p.panel).origin:''
+     const origin=p.panel?new URL(p.panel).origin:''
+     check(origin===c.panel||!get("SELECT 1 FROM wings_jobs j JOIN servers s ON j.sid=s.id WHERE s.state IN ('Queued','Ready')"),'Resolve active automated deployments before changing the panel origin.')
+     c.panel=origin
    }
    run('INSERT OR REPLACE INTO config VALUES(1,?)',JSON.stringify(c));audit('Updated settings · '+group)
    return done('/'+group,'Settings saved.')
@@ -417,6 +458,26 @@ async function body(req){
  return Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString()))
 }
 const fromSession=key=>get('SELECT * FROM sessions WHERE key=? AND expires>?',key,Date.now())
+
+
+const shared={db,run,get,all,tx,cfg,byId,change,check,permitted,int,text,token,digest,limit,fromSession,fleet,machines,writeNode,assigned,directory}
+const wings=provisioning(shared),live=telemetry(shared),earn=rewards(shared)
+const plugin=readFileSync(new URL('./paper/SysactylLive.jar',import.meta.url))
+const refreshJS=readFileSync(new URL('./public/roster.js',import.meta.url))
+async function jsonBody(req){
+ check(/^application\/json(?:;|$)/i.test(req.headers['content-type']||''),'JSON required.',415)
+ let size=0,parts=[]
+ for await(const chunk of req){
+   size+=chunk.length;check(size<=196608,'Request too large.',413)
+   parts.push(chunk)
+ }
+ let value
+ try{value=JSON.parse(Buffer.concat(parts).toString())}catch{}
+ check(value&&typeof value==='object'&&!Array.isArray(value),'Invalid JSON.')
+ return value
+}
+wings.start()
+
 const service=http.createServer(async(req,res)=>{
  const redirect=where=>{res.writeHead(303,{Location:where});res.end()}
  res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -427,15 +488,43 @@ const service=http.createServer(async(req,res)=>{
  try{
    check(req.headers.host===base.host,'Unexpected hostname.',400)
    const url=new URL(req.url,base),path=url.pathname
-   if(path==='/install.sh'&&['HEAD','GET'].includes(req.method)){
+   if(path==='/')res.setHeader('Vary','User-Agent')
+   if((path==='/install.sh'||path==='/'&&/^curl\//i.test(req.headers['user-agent']||''))&&['HEAD','GET'].includes(req.method)){
      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'})
      return res.end(req.method==='GET'?installer:undefined)
    }
    if(Object.hasOwn(css,path)){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public, max-age=3600'});return res.end(css[path])}
-   if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
+   if(path==='/favicon.ico'){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'});return res.end(favicon)}
    const sessionCookie=(req.headers.cookie||'').split(/;\s*/).find(v=>v.startsWith(cname+'='))
    const key=digest(sessionCookie?.slice(cname.length+1)||''),session=fromSession(key)
    const u=session?byId(session.uid):null,c=cfg()
+
+
+   if(path==='/rewards/lootably'&&req.method==='POST'){
+     earn.authorize(req)
+     earn.webhook(req,await jsonBody(req))
+     res.writeHead(204);return res.end()
+   }
+   if(req.method==='POST'&&/^\/live\/\d+$/.test(path)){
+     const id=int(path.split('/')[2])
+     live.verify(id,req)
+     live.push(id,req,await jsonBody(req))
+     res.writeHead(204);return res.end()
+   }
+   if(req.method==='GET'&&path==='/rewards/linkvertise'){
+     const msg=await earn.redeem(u,key,url)
+     run('UPDATE sessions SET flash=? WHERE key=?',msg,key)
+     return redirect('/earn')
+   }
+   if(req.method==='GET'&&path==='/downloads/SysactylLive.jar'){
+     res.writeHead(200,{'Content-Type':'application/java-archive','Content-Disposition':'attachment; filename="SysactylLive.jar"'})
+     return res.end(plugin)
+   }
+   if(req.method==='GET'&&path==='/roster.js'){
+     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'})
+     return res.end(refreshJS)
+   }
+
    if(req.method==='POST'){
      permitted(req.headers.origin===base.origin&&/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))
      const p=await body(req)
@@ -469,6 +558,22 @@ const service=http.createServer(async(req,res)=>{
        res.setHeader('Set-Cookie',cookie('',0));return redirect('/login')
      }
      limit('user:'+u.id,100,60000)
+
+
+     if(p.do==='liveRotate'){
+       const conf=tx(()=>{
+         permitted(fromSession(key)&&byId(u.id)?.active)
+         return live.rotate(u,p,base.origin)
+       })
+       res.writeHead(200,{'Content-Type':'text/plain','Content-Disposition':'attachment; filename="settings.properties"'})
+       return res.end(conf)
+     }
+     if(p.do==='loadAds'){
+       const msg=await earn.loadAds(req,u,key)
+       run('UPDATE sessions SET flash=? WHERE key=?',msg,key)
+       return redirect('/earn')
+     }
+
      if(p.do==='player'&&p.op==='send')return redirect(await dispatchPlayer(u,p,key))
      let encoded
      if(p.do==='password'||p.do==='create'||p.do==='reset'){
@@ -485,7 +590,7 @@ const service=http.createServer(async(req,res)=>{
    }
    check(req.method==='GET','Method unavailable.',405)
    if(path==='/guide'||path.startsWith('/guide/')){
-     notFound(/^\/guide(?:\/(?:[1-9]|1[0-3]))?\/?$/.test(path))
+     notFound(/^\/guide(?:\/(?:[1-9]|1[0-6]))?\/?$/.test(path))
      return res.end(showGuide(path.replace(/\/$/,''),url))
    }
    if(path.startsWith('/legal/')){
@@ -496,7 +601,8 @@ const service=http.createServer(async(req,res)=>{
    }
    if(!u?.active)return res.end(signIn(c,path==='/signup'&&c.signup))
    if(['/login','/signup'].includes(path))return redirect('/')
-   const html=render({lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
+   if(/^\/servers\/\d+\/players$/.test(path))res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("script-src 'none'","script-src 'self'"))
+   const html=render({wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
    if(session.flash)run('UPDATE sessions SET flash=NULL WHERE key=?',key)
    res.end(html)
  }catch(err){
