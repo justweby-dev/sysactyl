@@ -8,10 +8,10 @@ import {join} from 'node:path'
 import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 
-test('Accounts, tickets, credits, purchases, node isolation, port safety, themes, policies and player moderation',{timeout:25000},async t=>{
+test('Accounts, tickets, credits, purchases, node isolation, port safety, themes, policies and player moderation',{timeout:50000},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'sysactyl-'))
  const port=25000+Math.floor(Math.random()*20000),url=`http://127.0.0.1:${port}`
- const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,PTERO_PLAYER_KEY:"",PTERO_PLAYER_BINDINGS:"",DATA_DIR:dir,PUBLIC_URL:url,PORT:port}})
+ const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,PTERO_METRICS_KEY:"",PTERO_PLAYER_KEY:"",PTERO_PLAYER_BINDINGS:"",DATA_DIR:dir,PUBLIC_URL:url,PORT:port}})
  t.after(async()=>{if(proc.exitCode===null){proc.kill();await once(proc,'exit')}rmSync(dir,{recursive:true,force:true})})
  let log=''
  proc.stderr.pipe(process.stderr)
@@ -38,7 +38,7 @@ test('Accounts, tickets, credits, purchases, node isolation, port safety, themes
  await b.send('/signup',{name:'cust2',password:cred},303)
  await o.act('create',{name:'helper',password:cred,role:'Staff'})
  await s.login('helper')
- for(let path of ['/','/account','/servers','/request','/wallet','/cart','/orders','/store','/support','/new','/inbox','/manage','/users','/create','/user/2','/vouchers','/queue','/transactions','/policy','/hosting','/prices','/desk','/audit']){
+ for(let path of ['/','/account','/servers','/request','/wallet','/cart','/orders','/store','/support','/new','/inbox','/manage','/users','/create','/user/2','/vouchers','/queue','/transactions','/policy','/hosting','/prices','/desk','/audit','/resources','/requests','/history','/connections','/system','/system/cpu','/system/memory','/system/traffic','/system/storage','/usage','/monitors','/profile','/conversions','/campaigns','/automation']){
   const html=await o.get(path)
   assert.doesNotMatch(html,/undefined|NaN/)
  }
@@ -87,12 +87,37 @@ test('Accounts, tickets, credits, purchases, node isolation, port safety, themes
 
 
 
+ await a.get('/system',403)
+ await a.get('/connections',403)
+ await a.get('/monitors/1/metrics',403)
+ await s.get('/api/metrics/panel',403)
+ await b.get('/servers/1/metrics',404)
+ await b.get('/api/metrics/servers/1',404)
+ await o.get('/api/metrics/panel?minutes=0',400)
+ await o.get('/system/incorrect',404)
+ await a.get('/servers/1/metrics/incorrect',404)
+ await a.get('/servers/1/network')
+ assert.match(await a.get('/servers/1/metrics'),/Metrics disconnected/)
+ await o.get('/monitors/1/metrics')
+ const disconnected=JSON.parse(await a.get('/api/metrics/servers/1'))
+ assert.equal(disconnected.error,'unlinked')
+ assert.deepEqual(disconnected.rows,[])
  const anon=client()
+ await anon.get('/api/metrics/panel',403)
+ await anon.get('/api/metrics/servers/1',403)
+ await new Promise(r=>setTimeout(r,6200))
+ const snapshot=JSON.parse(await o.get('/api/metrics/panel?minutes=1'))
+ assert.equal(snapshot.source,'panel')
+ assert.equal(snapshot.interval,3000)
+ assert.ok(snapshot.rows.length>=2)
+ const point=snapshot.rows.at(-1)
+ assert.ok(point.cpu>=0&&point.disk>0&&point.ram>0)
+ assert.ok(Number.isFinite(point.rx)&&Number.isFinite(point.tx))
  assert.match(await anon.get('/guide'),/Run your own hosting panel/)
- for(let num=1;num<=16;num++)assert.match(await anon.get('/guide/'+num),new RegExp('CHAPTER '+num+' / 16'))
+ for(let num=1;num<=18;num++)assert.match(await anon.get('/guide/'+num),new RegExp('CHAPTER '+num+' / 18'))
  assert.match(await anon.get('/guide?q=allowlist'),/Players and moderation/)
  assert.doesNotMatch(await anon.get('/guide?q=%3Cscript%3E'),/<script>/)
- await anon.get('/guide/17',404)
+ await anon.get('/guide/19',404)
  assert.match(await anon.get('/install.sh'),/github.com\/justweby-dev\/sysactyl/)
  assert.match(await anon.get('/features.css'),/sx-person/)
  for(const k of ['terms','privacy','refunds','panel-terms','panel-privacy']){
@@ -178,6 +203,7 @@ test('Accounts, tickets, credits, purchases, node isolation, port safety, themes
  await o.act('nodeToggle',{id:'1'})
  assert.match(await o.get('/nodes/1/overview'),/End maintenance/)
  await o.act('fulfill',{id:'1',state:'Retired'})
+ await a.get('/api/metrics/servers/1',404)
  assert.doesNotMatch(await o.get('/nodes/1/servers'),/Moonrise/)
 
  await o.act('manage',{id:2,role:'Customer',slots:2,ram:2,disk:10})

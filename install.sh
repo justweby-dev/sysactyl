@@ -28,7 +28,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in Dockerfile compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in Dockerfile compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'

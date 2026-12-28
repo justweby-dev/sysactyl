@@ -226,7 +226,7 @@ As owner, open Free plan & uptime. Set the same HTTPS origin, enable the queue a
 
 Open Users & credits, select a customer and verify the numeric Pterodactyl user ID belongs to that person. Link a regular account. An administrator account cannot be used as a deployment target.
 
-Open Provisioning at /automation. Map the local node to the external node ID. Set a plan name, numeric egg ID, CPU percentage, permitted Docker image and startup command. Copy the required non-secret egg variables into the environment field as a JSON object of strings. Use {} only if the egg has no required variables. Profile values are saved in the panel database. Choose whether to start after install, enable automatic provisioning and save.
+Open Provisioning at /automation and select Deployment profile at /profile. Map the local node to the external node ID. Set a plan name, numeric egg ID, CPU percentage, permitted Docker image and startup command. Copy the required non-secret egg variables into the environment field as a JSON object of strings. Use {} only if the egg has no required variables. Profile values are saved in the panel database. Choose whether to start after install, enable automatic provisioning and save.
 
 Sign in as a linked customer and request the automatic plan from Servers. Choose a small trial server, then inspect Provisioning as owner. Waiting means the worker has a queued request. Checking means a reserved request needs confirmation from Pterodactyl. Installing means Wings is still working. Ready links the game console. Verify the remote owner, port and resource limits there before inviting customers.
 
@@ -291,4 +291,38 @@ Customers choose Earn credits from Wallet. Load video ads sends the visitor IP, 
 
 For Linkvertise start a task from Earn credits, follow the link and return in the same signed-in browser within 30 minutes. The provider must add a valid hash to the return URL. Sysactyl checks the code with Linkvertise before accepting it. A code can be used once. If verification fails, restart the task instead of copying a return URL between accounts.
 
-Check the wallet and event log together. The daily cap resets at midnight UTC. Verified events that exceed the limit or belong to an inactive account go to Review. Release credits only after checking the account and limit. If a credited conversion is later rejected it becomes Disputed. Investigate it in the provider dashboard before making any manual balance adjustment. Turning off video offers blocks new loads. Existing authenticated conversion callbacks can still settle.
+Check the wallet and Reward events at /conversions together. The daily cap resets at midnight UTC. Verified events that exceed the limit or belong to an inactive account go to Review. Release credits only after checking the account and limit. If a credited conversion is later rejected it becomes Disputed. Investigate it in the provider dashboard before making any manual balance adjustment. Turning off video offers blocks new loads. Existing authenticated conversion callbacks can still settle.
+
+## 17 · Monitor live resources
+
+Open Admin → Panel health as the owner. Allow three seconds for the first measurement and two measurements for the first network rate. No API key is required for this page. CPU is the Sysactyl process's CPU time, with one logical core at 100%. RAM is resident process memory. Network measures bytes per second received and sent on the panel's HTTP sockets. Storage totals the SQLite database, write-ahead log and shared memory files. These measurements cover the app only. The VPS can also have unrelated workloads.
+
+For game servers, install or update Sysactyl first. Configure the exact HTTPS address of your Pterodactyl panel under /hosting. Use an account that can view resources for the intended servers. Generate a dedicated Client API key for that account. Keep its permissions narrow and keep this key separate from the Application API and console keys.
+
+On the VPS, edit the private .env file in your Sysactyl checkout. Replace the example values, omit the trailing slash and keep the file out of Git. Leave PTERO_METRICS_BINDINGS empty for servers successfully provisioned by Sysactyl with the matching game panel and customer binding. For manual links, explicitly pair each local server ID with the eight-character identifier from the connected Pterodactyl server's URL. Confirm the customer and remote server match before granting access.
+
+```dotenv
+PTERO_METRICS_URL=https://games.example.com
+PTERO_METRICS_KEY=replace-with-a-client-key
+PTERO_METRICS_BINDINGS=1=a1b2c3d4,2=b2c3d4e5
+```
+
+Recreate the app so it reads the changes. On a direct Node installation, set the environment variables for the service and restart it.
+
+```bash
+sudo docker compose up -d --force-recreate app
+```
+
+Open /monitors as owner or open Servers → an assigned server → Performance as the customer. Game readings come from the Pterodactyl Client API. Sysactyl refreshes at most once per server every 20 seconds while a graph is open. Multiple viewers share the same sample. Confirm CPU, memory and disk against Pterodactyl. Wait for another sample and compare the network rates during a transfer. If access is denied, check the Client key and account visibility. If disconnected, verify the origin, server state, identifier and binding. Never paste a key into a ticket.
+
+Choose 1, 5, 15 or 60 minutes. Open any chart to inspect its latest readings. Hover, touch or use the arrow keys to read a point. Pause freezes the view. CSV exports the selected interval with UTC timestamps, percentages, bytes and bytes per second. History lasts up to an hour in memory and clears when the app restarts. Network counters need a new baseline after a reset. A gap means a measurement is missing. The service keeps up to 512 game histories and can evict an older history when full.
+
+## 18 · Navigate the workspace
+
+Cloud opens your overview, resource limits, wallet, shop and support. The Sysactyl logo returns to Cloud. Check My requests for the history of server requests. Credit history and Orders have separate pages.
+
+Open Servers for your game servers, network details, performance and players. An empty installation has no servers until the host approves or provisions a request. Use the connected Pterodactyl panel to open the full console.
+
+Admin is for owners. Open Nodes to manage allocations inside a node. Deployment profiles, integration status, reward settings, verified reward events and account management each have their own page. Staff can use the support inbox. Customers can only view their own assigned game server graphs.
+
+Use Find a page, Ctrl+K or Command+K to jump to an available page. On phones use the bottom tabs and the navigation menu. In Appearance choose a theme and dot pattern. Your device's reduced motion setting disables entry, scrolling and background animations.

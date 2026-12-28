@@ -4,9 +4,9 @@
 
 **A self-hosted panel for game hosting communities.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
 
-[Installation guide](GUIDE.md) · [Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Brand assets](brand) · [MIT license](LICENSE)
+[Installation guide](GUIDE.md) · [Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **0.4 alpha** · Start with a private test group. Sysactyl runs on a Linux VPS. Automatic server creation requires an existing Pterodactyl panel with Wings. Optional integrations start disabled.
+> **0.5 alpha** · Start with a private test group. Sysactyl runs on a Linux VPS. Automatic server creation requires an existing Pterodactyl panel with Wings. Optional integrations start disabled.
 
 ## Install on your VPS
 
@@ -33,7 +33,7 @@ The bootstrap downloads the public repository into `sysactyl/`. It can offer Git
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com --proxy
 ```
 
-Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 16-chapter manual.
+Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 18-chapter manual.
 
 <details>
 <summary>Inspect a checkout and run a dry check</summary>
@@ -83,6 +83,7 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 | Area | Included | Connect separately |
 | --- | --- | --- |
 | **Cloud** | Accounts, role permissions, server quotas, a request queue and console links | Game infrastructure and runtime schedules |
+| **Performance** | Owner-only process CPU, RSS, HTTP traffic and database size every 3 seconds. Detail pages and CSV | Client API access for per-game CPU, RAM, network and disk every 20 seconds while viewed |
 | **Provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
 | **Players** | Manual roster, moderation history, bans, allowlists and reviewed commands | Paper plugin for live players, ping, TPS, world and mode. Scoped client key for console actions |
 | **Store** | Daily credits, vouchers, adjustable balances, a cart, orders, slots, RAM and disk | No cash checkout. Credits are internal units |
@@ -91,6 +92,10 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 | **Identity** | Themes, visual patterns and separate editable hosting and panel policies | Publish your own operator details and retention practices |
 
 Configure providers through the private `.env` file. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
+
+## See the graphs
+
+Open **Admin → Panel health** after signing in as the owner. The first network rate appears after two readings. Open a server's **Performance** tab for container measurements. Each graph has its own detail page, an interval selector, keyboard inspection and a CSV download. History is kept in memory for up to one hour. [Connect a game server](GUIDE.md#17--monitor-live-resources).
 
 ## Operate an installation
 

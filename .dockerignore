@@ -7,6 +7,8 @@
 test.mjs
 !GUIDE.md
 !public/roster.js
+!public/motion.js
+!public/graphs.js
 !paper/
 !paper/SysactylLive.jar
 !public/icon.png

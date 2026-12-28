@@ -1,3 +1,4 @@
+import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
 import {telemetry} from './telemetry.mjs'
 import {rewards} from './rewards.mjs'
@@ -19,7 +20,7 @@ const tls=base.protocol==='https:'
 if(base.href!==base.origin+'/'||(!tls && !['http://127.0.0.1:'+port,'http://localhost:'+port].includes(base.origin)))throw Error('Use an HTTPS origin without a path or leave PUBLIC_URL unset')
 const favicon=readFileSync(new URL('./public/icon.png',import.meta.url))
 const installer=readFileSync(new URL('./get.sh',import.meta.url))
-const css=Object.fromEntries(['app','assets','nodes','features','integrations'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
+const css=Object.fromEntries(['app','assets','nodes','features','integrations','workspace'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
 const dir=process.env.DATA_DIR||fileURLToPath(new URL('./data',import.meta.url))
 mkdirSync(dir,{recursive:true,mode:0o700})
 const db=new DatabaseSync(dir+'/sysactyl.sqlite')
@@ -340,6 +341,7 @@ function action(u,p,c,key,encoded){
    check(v.state==='Queued'&&state!=='Retired'||v.state==='Ready'&&state==='Retired','Request already processed.')
    if(state==='Retired'){
      check(!wings.job(id)||p.confirm===v.ref,'Verify the remote server is removed before retiring the local link.')
+     monitor.forget(v)
      live.remove(id)
    }else wings.manual(id)
    let ref=null
@@ -462,6 +464,8 @@ const fromSession=key=>get('SELECT * FROM sessions WHERE key=? AND expires>?',ke
 
 const shared={db,run,get,all,tx,cfg,byId,change,check,permitted,int,text,token,digest,limit,fromSession,fleet,machines,writeNode,assigned,directory}
 const wings=provisioning(shared),live=telemetry(shared),earn=rewards(shared)
+const monitor=createMonitor({dir,cfg,wings})
+const scripts=Object.fromEntries(['motion','graphs'].map(name=>['/'+name+'.js',readFileSync(new URL('./public/'+name+'.js',import.meta.url))]))
 const plugin=readFileSync(new URL('./paper/SysactylLive.jar',import.meta.url))
 const refreshJS=readFileSync(new URL('./public/roster.js',import.meta.url))
 async function jsonBody(req){
@@ -478,6 +482,31 @@ async function jsonBody(req){
 }
 wings.start()
 
+async function metrics(path,url,key,u){
+  permitted(u?.active)
+  const parts=/^\/api\/metrics\/(panel|servers\/([1-9]\d*))$/.exec(path)
+  notFound(parts)
+  const minutes=Number(url.searchParams.get('minutes')||5)
+  check([1,5,15,60].includes(minutes))
+  limit('charts:'+u.id,120,60000)
+  if(parts[1]==='panel'){
+    permitted(u.role==='Owner')
+    return monitor.app(minutes)
+  }
+  const id=int(parts[2])
+  const authorized=()=>{
+    const session=fromSession(key),current=byId(u.id)
+    permitted(session?.uid===u.id&&current?.active)
+    const row=get("SELECT * FROM servers WHERE id=? AND state='Ready'",id)
+    notFound(row&&(row.uid===u.id||current.role==='Owner'))
+    return row
+  }
+  const v=authorized(), data=await monitor.game(v,minutes)
+  const latest=authorized()
+  notFound(latest.uid===v.uid&&latest.ref===v.ref&&(data.error==='unlinked'||monitor.linked(latest)))
+  return data
+}
+
 const service=http.createServer(async(req,res)=>{
  const redirect=where=>{res.writeHead(303,{Location:where});res.end()}
  res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -493,6 +522,10 @@ const service=http.createServer(async(req,res)=>{
      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'})
      return res.end(req.method==='GET'?installer:undefined)
    }
+   if(Object.hasOwn(scripts,path)&&req.method==='GET'){
+     res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=3600'})
+     return res.end(scripts[path])
+   }
    if(Object.hasOwn(css,path)){res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'public, max-age=3600'});return res.end(css[path])}
    if(path==='/favicon.ico'){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400'});return res.end(favicon)}
    const sessionCookie=(req.headers.cookie||'').split(/;\s*/).find(v=>v.startsWith(cname+'='))
@@ -500,6 +533,17 @@ const service=http.createServer(async(req,res)=>{
    const u=session?byId(session.uid):null,c=cfg()
 
 
+   if(path.startsWith('/api/metrics/')){
+     res.setHeader('Content-Type','application/json; charset=utf-8')
+     try{
+       check(req.method==='GET','Method unavailable.',405)
+       const result=await metrics(path,url,key,u)
+       return res.end(JSON.stringify(result))
+     }catch(err){
+       res.statusCode=err instanceof InputError?err.status:500
+       return res.end(JSON.stringify({error:'Metrics unavailable'}))
+     }
+   }
    if(path==='/rewards/lootably'&&req.method==='POST'){
      earn.authorize(req)
      earn.webhook(req,await jsonBody(req))
@@ -589,8 +633,9 @@ const service=http.createServer(async(req,res)=>{
      }))
    }
    check(req.method==='GET','Method unavailable.',405)
+   res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("script-src 'none'","script-src 'self'"))
    if(path==='/guide'||path.startsWith('/guide/')){
-     notFound(/^\/guide(?:\/(?:[1-9]|1[0-6]))?\/?$/.test(path))
+     notFound(/^\/guide(?:\/(?:[1-9]|1[0-8]))?\/?$/.test(path))
      return res.end(showGuide(path.replace(/\/$/,''),url))
    }
    if(path.startsWith('/legal/')){
@@ -601,8 +646,7 @@ const service=http.createServer(async(req,res)=>{
    }
    if(!u?.active)return res.end(signIn(c,path==='/signup'&&c.signup))
    if(['/login','/signup'].includes(path))return redirect('/')
-   if(/^\/servers\/\d+\/players$/.test(path))res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("script-src 'none'","script-src 'self'"))
-   const html=render({wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
+   const html=render({monitor,wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
    if(session.flash)run('UPDATE sessions SET flash=NULL WHERE key=?',key)
    res.end(html)
  }catch(err){
@@ -612,6 +656,7 @@ const service=http.createServer(async(req,res)=>{
    res.end(problem(known?err.message:'Request failed. Please try again.'))
  }
 })
+monitor.attach(service)
 service.requestTimeout=15000
 service.listen(port,process.env.SYSACTYL_CONTAINER==='1'?'0.0.0.0':'127.0.0.1',()=>console.log('Sysactyl ready at '+base.origin))
 

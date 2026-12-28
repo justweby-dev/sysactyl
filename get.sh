@@ -4,7 +4,7 @@ set -euo pipefail
 repo=https://github.com/justweby-dev/sysactyl.git
 fail(){ printf 'Sysactyl · %s\n' "$*" >&2; exit 1; }
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[38;5;208m'; fi
-printf '\n  Sysactyl    /    Community 0.4   ·   Linux VPS\n'
+printf '\n  Sysactyl    /    Community 0.5   ·   Linux VPS\n'
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[0m'; fi
 printf '  Source      %s\n\n' "$repo"
 case "${1:-}" in

@@ -1,3 +1,4 @@
+import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
 import {NodeKit} from './nodekit.mjs'
@@ -28,14 +29,14 @@ const date=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC'
 const many=(list,fn,blank='Nothing here yet.')=>list.map(fn).join('')||empty(blank)
 const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><strong>${esc(value)}</strong></section>`
 const badge=s=>`<em>${esc(s)}</em>`
-const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}">${body}</body></html>`
+const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><script defer src="/motion.js?v=5"></script><script defer src="/graphs.js?v=5"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
 function signIn(c,create){
  const title=create?'Create account':'Sign in'
  return auth(title,`<p>${esc(c.brand)} · Hosting workspace</p><form method="post" action="/${create?'signup':'login'}">${nameField}${password('Password · 12 characters minimum','password',create?'new-password':'current-password')}<button class="primary">${title}</button></form>${create?link('/login','Back to login'):c.signup?link('/signup','Create account'):''}${Legal.links(false,true)}<div class="sx-policy-links"><a href="/guide">Setup &amp; user guide ↗</a></div>`)
 }
 const problem=msg=>auth('Request unavailable',`<p>${esc(msg)}</p>${link('/','Go home')}`)
-const hero=(title,sub,buttons,style='cloud')=>`<div class="hero ${style}"><small>SYSACTYL / ${style==='admin'?'OWNER WORKSPACE':'CLOUD'}</small><h1>${esc(title)}</h1><p>${esc(sub)}</p>${buttons}</div>`
+const hero=(title,sub,buttons,style='cloud')=>`<div class="hero ${style}"><small>SYSACTYL / ${style==='admin'?'ADMIN':style==='panel'?'SERVERS':'CLOUD'}</small><h1>${esc(title)}</h1><p>${esc(sub)}</p>${buttons}</div>`
 
 
 const intro=readFileSync(new URL('./GUIDE.md',import.meta.url),'utf8').trim().split('\n## ')
@@ -57,27 +58,31 @@ function showGuide(path,url){
 }
 
 const publicLegal=(state,info,k)=>shell(Legal.titles[k],`<div class="sx-public">${brand}${Legal.view(state,info,k)}</div>`)
-const menu={earn:['Earn credits','Wallet'],campaigns:['Reward settings','Pricing'],automation:['Provisioning','Nodes'],policies:['Policy editor','Settings'],nodes:['Nodes','Nodes'],appearance:['Appearance','Appearance'],
- home:['Dashboard','Home'],servers:['Servers','Servers'],wallet:['Wallet','Wallet'],store:['Store','Store'],cart:['Cart','Cart'],orders:['Orders','Orders'],support:['Tickets','Tickets'],account:['Account','Account'],
- inbox:['Support inbox','Inbox'],manage:['Cloud manager','Manage'],users:['Users & credits','Users'],vouchers:['Vouchers','Vouchers'],transactions:['Transactions','Transactions'],queue:['Server queue','Queue'],policy:['Workspace','Settings'],prices:['Prices & rewards','Pricing'],hosting:['Free plan & uptime','Resources'],desk:['Ticket settings','Tickets'],audit:['Audit log','Activity']
+const menu={
+ resources:['Resource limits','Resources'],requests:['My requests','Queue'],usage:['Performance','Pulse'],history:['Credit history','Clock'],
+ system:['Panel health','Pulse'],monitors:['Server monitoring','Servers'],connections:['Integrations','Links'],
+ profile:['Deployment profile','Settings'],conversions:['Reward events','Clock'],
+ earn:['Earn credits','Rewards'],campaigns:['Reward settings','Pricing'],automation:['Provisioning','Nodes'],policies:['Policy editor','Book'],nodes:['Nodes','Nodes'],appearance:['Appearance','Appearance'],
+ home:['Overview','Home'],servers:['My servers','Servers'],request:['Request server','Plus'],wallet:['Wallet','Wallet'],store:['Store','Store'],cart:['Cart','Cart'],orders:['Orders','Orders'],support:['Tickets','Tickets'],account:['Account','Account'],
+ inbox:['Support inbox','Inbox'],manage:['Admin overview','Overview'],users:['Users & credits','Users'],vouchers:['Vouchers','Vouchers'],transactions:['Transactions','Transactions'],queue:['Server queue','Queue'],policy:['Workspace','Settings'],prices:['Prices & rewards','Pricing'],hosting:['Free plan & uptime','Resources'],desk:['Ticket settings','Tickets'],audit:['Audit log','Activity']
 }
-const subpages={ticket:'support',new:'support',user:'users',request:'servers',create:'users'}
-const publicPages=['home','servers','wallet','earn','store','cart','orders','support','account','appearance']
-const adminPages=['manage','nodes','users','transactions','vouchers','queue','automation','prices','campaigns','hosting','desk','policy','policies','audit']
+const subpages={ticket:'support',new:'support',user:'users',create:'users'}
 
-function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
-
- const [,p,id]=path.split('/'),page=p||'home',active=Object.hasOwn(subpages,page)?subpages[page]:page
+function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
+ const [,p,id,part,metric]=path.split('/'),page=p||'home',active=Object.hasOwn(subpages,page)?subpages[page]:page
  const team=u.role!=='Customer',owner=u.role==='Owner',uid=u.id
  notFound(Object.hasOwn(menu,active))
  if(adminPages.includes(active))permitted(owner)
  if(active==='inbox')permitted(team)
- if(id&&page!=='policies'&&!(page==='nodes'&&id==='new'))notFound(/^\d+$/.test(id))
- const nav=(keys,short=false)=>keys.map(k=>`<a ${active===k?'aria-current="page"':''} href="${k==='home'?'/':'/'+k}">${k==='appearance'?NodeKit.ic('paint'):icon(menu[k][1])}${short?({home:"Home",manage:"Cloud",users:"Users",queue:"Queue",inbox:"Inbox"}[k]||menu[k][0]):menu[k][0]}</a>`).join('')
- const group=(title,keys)=>`<small>${esc(title)}</small>${nav(keys)}`
- const sidebar=group('My cloud',publicPages)+(team?group('Support',['inbox']):'')+(owner?group('Owner',adminPages):'')
+ if(page==='system')notFound(!part&&(!id||detailKeys.includes(id)))
+ else if(id&&page!=='policies'&&!(page==='nodes'&&id==='new'))notFound(/^\d+$/.test(id))
+ if(!['policies','servers','nodes','ticket','user','system','monitors'].includes(page))notFound(!id)
+ notFound(path.split('/').length<=5)
+ if(page==='servers')notFound(!part||['metrics','players','network'].includes(part))
+ if(page==='servers'||page==='monitors')notFound(!metric||part==='metrics'&&detailKeys.includes(metric))
+ const {top,bottom,space}=navigation({u,c,active,path,menu,brand})
  const look=get('SELECT skin,pattern FROM preferences WHERE uid=?',uid)||{}
- const cab=(name,content)=>shell(name||'Sysactyl',`<aside>${brand}<nav>${sidebar}</nav></aside><header><details><summary aria-label="Navigation">☰</summary><nav>${sidebar}</nav></details>${brand}<strong>${esc(c.brand)}</strong><div class="actions">${link('/wallet',u.credits+' cr')}${link('/account',u.name)}</div></header><main>${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<h1>${esc(name)}</h1>`:''}${content}${Legal.links(false,true)}<div class="sx-policy-links"><a href="/guide">Setup &amp; user guide ↗</a></div><footer>Sysactyl Community · ${esc(u.role)}</footer></main><nav class="dock">${nav(adminPages.includes(active)?['home','manage','users','queue','inbox']:['home','servers','wallet','store','support'],true)}</nav>`,look)
+ const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 0.5 · ${esc(u.role)}</span></footer></main>${bottom}`,look)
  if(page==='policies'){
   notFound(!id||id==='profile'||Legal.valid(id))
   const state=lawState()
@@ -91,7 +96,7 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
    const info=owner?j.detail:j.phase==='Ready'?'Ready to connect.':!wings.binding(v.uid)?'Waiting for a verified Pterodactyl account. Contact support.':j.phase==='Review'?'An owner needs to check this installation.':'Refresh to check progress.'
    return row('Provisioning · '+j.phase,info,link(owner?'/automation':'/servers/'+v.id,owner?'Manage':'Refresh'))
  }
- if(page==='automation'){
+ if(page==='automation'||page==='profile'){
    const opt=c.wings||{},nodes=fleet()
    const status=box('Connection',row('Pterodactyl Application API',c.panel||'Add your panel URL under Free plan & uptime.',badge(wings.configured()?'Configured':'Needs setup'))+
     row('Installation queue','The worker reserves matching ports, submits one creation request and checks Wings status.',badge(wings.ready()?'Enabled':'Paused'))+
@@ -108,9 +113,9 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
     `<label>Egg environment (JSON)<textarea name="environment" rows="6" required maxlength="12000">${esc(JSON.stringify(opt.environment||{},null,2))}</textarea></label>`+
     empty('Use the exact non-secret settings from your egg. Never paste a panel key here. The request supplies the RAM and disk limits.')+
     toggle('start','Start after installation',opt.start!==false)+toggle('enabled','Enable automatic provisioning',opt.enabled)
-   return cab('Provisioning',status+queue+box('Deployment profile',nodes.length?act('wingsSave','Save profile',fields):link('/nodes','Create your first node')))
+   return page==='profile'?cab('Deployment profile',up(link('/automation','Provisioning queue'))+box('Game template',nodes.length?act('wingsSave','Save profile',fields):link('/nodes','Create your first node'))):cab('Provisioning',up(link('/profile','Deployment profile','primary'))+status+queue)
  }
- if(page==='campaigns'){
+ if(page==='campaigns'||page==='conversions'){
    const r=earn.settings()
    const settings=box('Campaign settings',act('earnConfig','Save campaigns',
     toggle('ads','Rewarded video ads · Lootably',r.ads)+toggle('link','Linkvertise',r.link)+
@@ -122,7 +127,7 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
    const log=box('Verified events',many(all(`SELECT x.*,u.name FROM conversions x JOIN users u ON u.id=x.uid
     ORDER BY CASE WHEN x.status IN ('Disputed','Review') THEN 0 ELSE 1 END,x.id DESC LIMIT 150`),v=>row(`#${v.id} · ${v.name} · ${v.provider}`,`${date(v.ts)} · ${v.amount} cr · ${v.status}`,
     v.status==='Review'?act('creditReview','Release credits','',{id:v.id},''):v.status==='Disputed'?link('/user/'+v.uid,'Inspect balance'):''),'No provider events yet.'))
-   return cab('Reward settings',pair(settings,endpoints)+log)
+   return page==='conversions'?cab('Reward events',up(link('/campaigns','Reward settings'))+log):cab('Reward settings',up(link('/conversions','Review reward events'))+pair(settings,endpoints))
  }
  if(page==='earn'){
    const opt=earn.settings(),v=earn.dashboard(u,key)
@@ -145,18 +150,69 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
    return cab('',NodeKit.html({fleet:nodes,list:machines(nodes),id,tab,offset:url.searchParams.get('p'),filter:url.searchParams.get('filter')}))
  }
  const free=capacity(u)
- const stats=`<div class="stats">${stat('Free slots',`${free.slots} / ${u.slots}`)}${stat('Free RAM',free.ram+' GB')}${stat('Free disk',free.disk+' GB')}</div>`
- const mine=()=>all('SELECT * FROM servers WHERE uid=? ORDER BY id DESC',uid)
- const reservations=()=>many(mine(),v=>row(v.name,`${v.game} · ${v.ram} GB RAM · ${v.state}`,link('/servers/'+v.id,v.state==='Ready'?'Open server':'Details')),'Your first server will appear here.')
+ const stats=quotas(u,free)
  const records=(who=null)=>many(all('SELECT l.*,u.name,a.name actorName FROM ledger l JOIN users u ON u.id=l.uid JOIN users a ON a.id=l.actor WHERE ? IS NULL OR l.uid=? ORDER BY l.id DESC LIMIT 100',who,who),r=>row((who?'':r.name+' · ')+r.reason,date(r.ts)+' · '+r.actorName+' · balance '+r.balance,badge((r.delta>0?'+':'')+r.delta)),'No transactions yet.')
  const count=(table,clause='')=>get(`SELECT count(*) n FROM ${table} ${clause}`).n
  const formBox=(title,content,note='')=>`<div class="narrow">${box(title,(note?empty(note):'')+content)}</div>`
- if(page==='home')return cab('',hero(`${u.name}’s cloud`,`${u.credits} credits · ${c.uptime}`,up(link('/request','Request server'),link('/store','Shop resources')))+stats+box('My servers',reservations())+(team?up(owner?link('/manage','Cloud manager','primary'):'',link('/inbox','Support inbox')):''))
- if(page==='servers'&&!id)return cab('Servers',up(link('/request','Request server','primary'),link('/store','Buy resources'))+stats+box('My servers',reservations()))
+ const mine=()=>all('SELECT * FROM servers WHERE uid=? ORDER BY id DESC',uid)
+ const current=()=>mine().filter(v=>v.state==='Ready'||v.state==='Queued')
+ const yours=(list= current())=>list.length?serverTiles(list):blank('No servers yet',c.queue?'Choose a game and set your memory and storage to send your first request.':'Your host has paused new server requests.',c.queue?link('/request','Request server','primary'):link('/support','Contact support'))
+ const adminStatus=()=>box('Connections',row('Game panel',c.panel||'Set your Pterodactyl address to connect game servers.',link('/hosting',c.panel?'Manage':'Connect'))+
+   row('Wings provisioning',wings.ready()?'Automatic requests enabled':'Create a node and assign an egg to enable provisioning.',link('/automation','Provisioning'))+
+   row('Game metrics',monitor.ready()?'Client credentials configured':'Connect the read-only metrics feed.',link('/monitors','Monitoring'))+
+   row('Reward providers',[earn.adsOK()?'Lootably':'',earn.linkOK()?'Linkvertise':''].filter(Boolean).join(' · ')||'No provider keys configured',link('/campaigns','Rewards')))
+ const graphView=(server,base,detail='')=>charts({base,detail,version:'server',api:'/api/metrics/servers/'+server.id,canRead:monitor.linked(server)})
+ const setupGraph=s=>monitor.linked(s)?'':blank('Metrics disconnected',owner?'Configure the Client API and bind this server to see live readings.':'Your host has not connected this server’s metrics yet.',owner?link('/guide/17','Connection guide'):link('/new?server='+s.id,'Ask support'),'Pulse')
+ if(page==='system'){
+   return cab('Panel health',charts({base:'/system',api:'/api/metrics/panel',detail:id||''})+
+     up(link('/monitors','Game server metrics'),link('/guide/17','How readings work')))
+ }
+ if(page==='connections')return cab('Integrations',adminStatus()+box('Provider configuration',empty('Keep API credentials on the VPS. Configuration indicators check local settings. A live reading or a completed job confirms connectivity.')+
+   up(link('/guide/14','Wings'),link('/guide/15','Paper'),link('/guide/16','Ad rewards'),link('/guide/17','Metrics'))))
+ if(page==='monitors'||page==='usage'){
+   const global=page==='monitors'
+   if(id){
+     notFound(global&&part==='metrics')
+     const s=get("SELECT * FROM servers WHERE id=? AND state='Ready'",+id)
+     notFound(s)
+     return cab(s.name,up(link('/monitors','All servers'),badge(s.game))+setupGraph(s)+graphView(s,'/monitors/'+s.id+'/metrics',metric))
+   }
+   const ready=global?all("SELECT s.*,u.name account FROM servers s JOIN users u ON s.uid=u.id WHERE s.state='Ready' ORDER BY s.name"):current().filter(s=>s.state==='Ready')
+   return cab(global?'Server monitoring':'Performance',
+     (ready.length?box('Game servers',ready.map(s=>row(s.name,(global?s.account+' · ':'')+s.game+' · '+(monitor.linked(s)?'Configured':'Not connected'),link((global?'/monitors/':'/servers/')+s.id+'/metrics','View graphs'))).join('')):
+      blank('No connected game servers',global?'Ready servers will appear here once provisioned.':'Choose a server after it finishes installing to see its performance.',
+       global?link('/system','View panel health','primary'):link('/servers','My servers'),'Pulse'))+
+      (global?box('Client API',row('Pterodactyl',monitor.ready()?'Configured · checks access on first reading':'Set the metrics URL and Client API key on your VPS.',link('/guide/17','Set up monitoring'))):
+      !ready.length?charts({base:'/usage',api:'',version:'server',canRead:false}):''))
+ }
+ if(page==='home'){
+   const list=current()
+   return cab('',hero(u.name==='owner'?'My cloud':`${u.name}’s cloud`,`${u.credits} credits · ${c.uptime}`,up(link('/servers','My servers'),link('/store','Shop resources')))+stats+
+     `<div class="section-title"><h2>Game servers</h2><a href="/servers">View all ${pic('Arrow')}</a></div>`+yours(list.slice(0,3)))
+ }
+ if(page==='resources'){
+   const inUse=current()
+   return cab('Resource limits',stats+box('Your plan',row('Uptime',c.uptime)+Object.entries({slots:'Server slots',ram:'Memory (GB)',disk:'Storage (GB)'}).map(([key,label])=>row(label,(u[key]-free[key])+' reserved · '+u[key]+' total',badge(free[key]+' available'))).join('')+up(link('/store','Buy resources','primary'),link('/orders','Orders')))+box('Reservations',many(inUse,s=>row(s.name,s.ram+' GB RAM · '+s.disk+' GB disk',link('/servers/'+s.id,'Details')),'No resources reserved.')))
+ }
+ if(page==='requests')return cab('My requests',up(link('/request','New request','primary'))+box('Request history',many(mine(),s=>row(s.name,date(s.ts)+' · '+s.state,link('/servers/'+s.id,'Details')),'No requests yet.')))
+ if(page==='history')return cab('Credit history',up(link('/wallet','Wallet'),link('/orders','Orders'))+box('Recent transactions',records(uid)))
+ if(page==='servers'&&!id)return cab('',hero('My servers',`${free.slots} ${free.slots===1?'slot':'slots'} available · ${free.ram} GB of memory free`,up(link('/request','Request server'),link('/usage','Performance')),'panel')+
+   `<div class="section-title"><h2>Servers &amp; installations</h2><a href="/requests">Request history${pic('Arrow')}</a></div>`+
+   (current().length?serverTiles(current()):blank('No servers yet','Your first server will appear here after you submit a request.',link('/resources','Check plan limits'),'Servers')))
  if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked Pterodactyl account.':'Staff review each request. Resources are reserved while you wait.'))
  if(page==='servers'){
    const v=get('SELECT * FROM servers WHERE uid=? AND id=?',uid,+id);notFound(v)
+   const root='/servers/'+v.id
+   const switcher=v.state==='Ready'?tabs([[root,'Overview'],[root+'/metrics','Performance'],[root+'/players','Players'],[root+'/network','Network']],part==='metrics'?root+'/metrics':path):''
    const network=fleet().flatMap(n=>n.ports.filter(a=>a.server===id).map(a=>row(NodeKit.endpoint(a),n.v[0])))
+   if(part==='metrics'){
+     notFound(v.state==='Ready')
+     return cab(v.name,switcher+setupGraph(v)+graphView(v,root+'/metrics',metric))
+   }
+   if(part==='network'){
+     notFound(v.state==='Ready')
+     return cab(v.name,switcher+box('Allocated addresses',network.join('')||empty('No port assigned yet. Contact your host to assign an allocation.'))+up(link('/new?server='+id,'Get support')))
+   }
    let buttons=link('/new?server='+id,'Get support')
    if(path.endsWith('/players')){
      notFound(v.state==='Ready'&&path==='/servers/'+id+'/players')
@@ -166,15 +222,15 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
      const setup=`<details class="sx-setup"><summary>Live player feed · ${feed?'Manage connection':'Connect Paper'}</summary>
      <p>Download the plugin into plugins/ and the private settings into plugins/SysactylLive/. Restart Paper 1.21.4 on Java 21. Keep the settings file private. Downloading new settings revokes the old key.</p>
      ${up(link('/downloads/SysactylLive.jar','Download plugin'),act('liveRotate',feed?'Rotate & download settings':'Download settings','',{serverId:id}),feed?act('liveDisconnect','Disconnect','',{serverId:id},''):'',link('/guide/15','Instructions'))}</details>`
-     return cab(v.name+' · Players',up(link('/servers/'+id,'Server details'))+setup+Players.html(state,{feed,serverId:v.id,consoleUrl:c.panel?c.panel+'/server/'+v.ref:'',bridge:bridge(v,c),q:url.searchParams.get('q')||'',tab:url.searchParams.get('tab')||'all'})+(feed?'<script src="/roster.js" defer></script>':''))
+     return cab(v.name+' · Players',switcher+setup+Players.html(state,{feed,serverId:v.id,consoleUrl:c.panel?c.panel+'/server/'+v.ref:'',bridge:bridge(v,c),q:url.searchParams.get('q')||'',tab:url.searchParams.get('tab')||'all'})+(feed?'<script src="/roster.js" defer></script>':''))
 
    }
-   if(v.state==='Ready')buttons=link('/servers/'+id+'/players','Players')+buttons
+   if(v.state==='Ready')buttons=link(root+'/metrics','Performance')+buttons
    if(v.state==='Queued'&&!wings.locked(v.id))buttons+=act('cancel','Cancel request','',{id},'')
    if(v.state==='Ready'&&c.panel)buttons=link(c.panel+'/server/'+v.ref,'Open console','primary')+buttons
-   return cab(v.name,box('Server details',row(v.game,`${v.ram} GB RAM · ${v.disk} GB disk · ${c.uptime}`,badge(v.state))+network.join('')+jobCard(v)+up(buttons)+(v.state==='Ready'?empty('The console opens on the linked hosting panel. Sign in there with your hosting account.'):'')+(v.state==='Queued'?empty('Queue position · '+get("SELECT count(*) n FROM servers WHERE state='Queued' AND id<=?",v.id).n):'')))
+   return cab(v.name,switcher+box('Server details',row(v.game,`${v.ram} GB RAM · ${v.disk} GB disk · ${c.uptime}`,badge(v.state))+network.join('')+jobCard(v)+up(buttons)+(v.state==='Ready'?empty('The console opens on the linked hosting panel. Sign in there with your hosting account.'):'')+(v.state==='Queued'?empty('Queue position · '+get("SELECT count(*) n FROM servers WHERE state='Queued' AND id<=?",v.id).n):'')))
  }
- if(page==='wallet')return cab('Wallet',up(link('/earn','Earn credits','primary'))+pair(box(u.credits+' credits',c.daily?u.lastDaily===new Date().toISOString().slice(0,10)?empty('Claimed today. Resets at midnight UTC.'):act('daily',`Claim ${c.daily} daily credits`):empty('Daily rewards paused.')),box('Redeem voucher',act('redeem','Redeem',input('code','Voucher code'))))+box('Recent transactions',records(uid)))
+ if(page==='wallet')return cab('Wallet',up(link('/earn','Earn credits','primary'))+pair(box(u.credits+' credits',c.daily?u.lastDaily===new Date().toISOString().slice(0,10)?empty('Claimed today. Resets at midnight UTC.'):act('daily',`Claim ${c.daily} daily credits`):empty('Daily rewards paused.')),box('Redeem voucher',act('redeem','Redeem',input('code','Voucher code'))))+up(link('/history','View credit history')))
  const cart=cartFor(uid,c)
  if(page==='store')return cab('Resource store',up(link('/cart',`View cart · ${cart.total} credits`,'primary'))+(c.store?`<div class="cards">${Object.entries(items).map(([sku,[name,desc]])=>box(name,empty(desc)+row(`${c[sku]} credits each`)+act('cart','Add to cart',num('qty','Cart quantity',cart.lines.find(x=>x.sku===sku)?.qty||1,1,20),{sku}))).join('')}</div>`:empty('Purchases paused.'))+empty('Credit purchases increase the resources available for server requests.'))
  if(page==='cart')return cab('Cart',pair(box('Items',many(cart.lines,x=>row(x.name,`${x.qty} × ${c[x.sku]} credits`,act('cart','Update',num('qty','Quantity',x.qty,0,20),{sku:x.sku},'')),'Your cart is empty.')+empty('Set quantity to zero to remove an item.')+link('/store','Continue shopping')),box('Order summary',row('Balance',u.credits+' credits')+row('Total',cart.total+' credits')+(cart.lines.length&&c.store?cart.total<=u.credits?act('purchase','Confirm purchase','',{version:cart.key}):link('/wallet','Get credits'):'') )))
@@ -202,8 +258,14 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
  }
  permitted(owner)
  if(page==='manage'){
-   const cards=[['automation','Set up Wings and review installation jobs.'],['campaigns','Manage ad rewards and review verified completions.'],['nodes','Manage node settings, allocations and servers.'],['users','Add, deduct or set credits and assign resources.'],['transactions','View the last 100 balance changes.'],['vouchers','Set reward amounts, limits and expiration.'],['prices','Set store prices and daily rewards.'],['hosting','Configure new accounts and console links.'],['policy','Manage registration and announcements.'],['queue','Pending requests · '+count('servers',"WHERE state='Queued'")],['inbox','Active tickets · '+count('tickets',"WHERE state<>'Closed'")],['desk','Control new requests and reopening.']]
-   return cab('',hero('Cloud manager',`${count('users')} accounts · ${get('SELECT SUM(credits) n FROM users').n} credits in circulation`,up(link('/users','Manage balances'),link('/create','New user')),'admin')+`<div class="cards">${cards.map(([k,d])=>`<a class="card" href="/${k}">${k==='appearance'?NodeKit.ic('paint'):icon(menu[k][1])}<div><strong>${menu[k][0]}</strong><small>${esc(d)}</small></div></a>`).join('')}</div>`)
+   const total=count('users'), ready=count('servers'," WHERE state='Ready'"),waiting=count('servers'," WHERE state='Queued'")
+   const adminCount=(path,i,label,value)=>`<a href="${path}" class="admin-count"><span>${pic(i)}${label}</span><strong>${value}</strong></a>`
+   const cards=`<div class="admin-counts">${adminCount('/users','Users','Accounts',total)}${adminCount('/nodes','Nodes','Nodes',fleet().length)}${adminCount('/monitors','Servers','Ready servers',ready)}${adminCount('/queue','Clock','Queued',waiting)}</div>`
+   const events=all('SELECT a.info,a.ts,u.name FROM audit a JOIN users u ON a.uid=u.id ORDER BY a.id DESC LIMIT 4')
+   const steps=[['/policy','Workspace',c.brand],['/nodes','Node inventory',fleet().length?fleet().length+' configured':'Add your first node'],['/campaigns','Credit rewards',c.earn?.ads||c.earn?.link?'Enabled':'Providers paused'],['/policies','Hosting policies',lawState().profile?'Operator details saved':'Set your operator details']]
+   const tiles=steps.map(([href,label,hint])=>`<a href="${href}" class="setting-row"><div><strong>${label}</strong><small>${esc(hint)}</small></div>${pic('Arrow')}</a>`).join('')
+   return cab('',hero('Administration',c.brand+' · '+get('SELECT SUM(credits) n FROM users').n+' credits in circulation',up(link('/system','Panel health'),link('/connections','Integrations')),'admin')+cards+
+    pair(box('Hosting setup',tiles),box('Recent activity',many(events,a=>row(a.info,a.name+' · '+date(a.ts)),'Activity will appear when you make a change.')+up(link('/audit','View audit log')))))
  }
  if(page==='users'){
    const q=url.searchParams.get('q')||''
@@ -238,4 +300,3 @@ function render({wings,live,earn,key,lawState,directory,bridge,origin,fleet,mach
 
 }
 export {render,signIn,problem,publicLegal,showGuide}
-

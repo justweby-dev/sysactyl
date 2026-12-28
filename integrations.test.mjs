@@ -30,6 +30,9 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
    }
    if(u.hostname==='publisher.linkvertise.com'&&p==='/api/v1/anti_bypassing'&&u.searchParams.get('token')===env.LINKVERTISE_TOKEN&&options.method==='POST')
      return new Response(u.searchParams.get('hash')==='good-token-123'?'TRUE':'FALSE')
+   if(u.origin===env.PTERO_METRICS_URL&&p==='/api/client/servers/abbaface/resources'&&options.headers.Authorization==='Bearer '+env.PTERO_METRICS_KEY)
+     return Response.json({attributes:{current_state:'running',is_suspended:false,resources:{
+       uptime:50000,cpu_absolute:42.2,memory_bytes:67108864,disk_bytes:4096,network_rx_bytes:120,network_tx_bytes:25}}})
    if(u.origin!==env.PTERO_APP_URL||options.headers.Authorization!=='Bearer '+env.PTERO_APP_KEY)throw Error('Unexpected provider')
    if(p==='/api/application/users/45')return Response.json({attributes:{id:45,root_admin:false}})
    if(p==='/api/application/nodes/8/allocations')return Response.json({data:[
@@ -52,6 +55,7 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
  }
  writeFileSync(stub,`import {appendFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs'\nglobalThis.fetch=${mock.toString()}`)
  const env={...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:base,PTERO_APP_URL:'https://panel.example.com',PTERO_APP_KEY:secret,
+   PTERO_METRICS_URL:'https://panel.example.com',PTERO_METRICS_KEY:'client-'+secret,PTERO_METRICS_BINDINGS:'',
    LINKVERTISE_URL:'https://linkvertise.com/123/example',LINKVERTISE_TOKEN:secret,LOOTABLY_API_KEY:secret,LOOTABLY_WEBHOOK_SECRET:secret,
    LOOTABLY_PLACEMENT_ID:'abc123',SYSACTYL_TRUST_PROXY:'0'}
  const child=spawn(process.execPath,['--import',pathToFileURL(stub).href,'server.mjs'],{env})
@@ -118,6 +122,13 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
  const bearer=config.match(/token=(\w+)/)[1]
  const feed={time:Date.now(),players:[{name:'Riven',mode:'creative',world:'Test <x>',ms:31,minutes:68}],max:42,tps:19.7}
  const json={'content-type':'application/json'}
+ const liveMetrics=JSON.parse(await a.req('/api/metrics/servers/1'))
+ assert.equal(liveMetrics.status,'running')
+ assert.equal(liveMetrics.rows[0].cpu,42.2)
+ assert.equal(liveMetrics.rows[0].rx,null)
+ assert.equal(JSON.parse(await o.req('/api/metrics/servers/1')).rows[0].disk,4096)
+ await a.req('/servers/1/metrics/traffic')
+ await o.req('/monitors/1/metrics/storage')
  const post=(status,token=bearer)=>anon.req('/live/1',feed,status,{...json,authorization:'Bearer '+token},true)
  await post(403,'bad')
  await post(204)
@@ -153,7 +164,7 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
  await hook('approved','tx3')
  await hook('approved','tx4')
  assert.equal(balance(),50)
- assert.match(await o.req('/campaigns'),/Release credits/)
+ assert.match(await o.req('/conversions'),/Release credits/)
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ledger WHERE uid=2').get().n,3)
 })
 test('A connected feed expires to unknown, never to a stale player list',()=>{
