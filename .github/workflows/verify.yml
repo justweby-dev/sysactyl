@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       - name: Check installers and panel
@@ -29,23 +29,23 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose up --build -d app
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 -H 'Host: cloud.example.com' http://127.0.0.1:3030/login -o /dev/null
+          curl -fsS --retry 10 --retry-all-errors --max-time 4 --retry-delay 2 -H 'Host: cloud.example.com' http://127.0.0.1:3030/login -o /dev/null
           curl -fsS -H 'Host: cloud.example.com' http://127.0.0.1:3030/ | cmp get.sh -
           curl -fsS -H 'Host: cloud.example.com' http://127.0.0.1:3030/install.sh | cmp get.sh -
   paper:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Compile against the Paper API
         run: mvn --batch-mode --no-transfer-progress -f paper/pom.xml clean package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: SysactylLive
           path: paper/target/SysactylLive.jar

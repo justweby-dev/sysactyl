@@ -238,7 +238,7 @@ One automatic deployment profile is active at a time. Manual requests can use ot
 
 The live feed targets Minecraft Java on Paper 1.21.4 with Java 21. It sends an outbound HTTPS request every 100 ticks, roughly five seconds at normal speed. Allow the game server to reach the panel hostname over HTTPS. Keep clocks synchronized on both servers. No extra inbound port is needed.
 
-The downloadable alpha JAR was compiled against local API signatures for this release. Build against Paper's actual API with Maven and Java 21 and test on a private server before production. From the repository root run the following and use paper/target/SysactylLive.jar on the game server.
+The downloadable alpha JAR was built against Paper's API with Maven and Java 21. Its SHA-256 is f53b3d42ff402289078555a4d7ba32046696a9066289c08b78cdf1e8e589b8f3. Test it on a private server before production. To build from source instead, run the following from the repository root and use paper/target/SysactylLive.jar on the game server.
 
 ```sh
 cd paper

@@ -123,7 +123,7 @@ npm start
 
 Open [the local panel](http://127.0.0.1:3030) on the same machine. The first launch prints an owner password once. The local data directory defaults to `./data`. Keep the same `DATA_DIR` when upgrading. Use a single application process for this alpha.
 
-Tests start a temporary HTTP server and SQLite database. External API replies are fixtures. Before public use, verify a real trial deployment, a live player join and leave, and provider-approved test conversions. The [Paper module](paper) targets Java 21 and Paper 1.21.4. Rebuild with `cd paper && mvn clean package` against the actual API before production. The bundled alpha JAR used local API signatures.
+Tests start a temporary HTTP server and SQLite database. External API replies are fixtures. Before public use, verify a real trial deployment, a live player join and leave, and provider-approved test conversions. The [Paper module](paper) targets Java 21 and Paper 1.21.4. The bundled JAR comes from the [Paper API build](https://github.com/justweby-dev/sysactyl/actions/runs/52121849699/job/161168310171). Rebuild from source with `cd paper && mvn clean package`.
 
 ## Contribute
 
