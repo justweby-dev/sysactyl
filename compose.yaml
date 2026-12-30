@@ -9,6 +9,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
     environment:
+      SYSACTYL_CLOUD: ${SYSACTYL_CLOUD:-1}
       PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
       PTERO_PLAYER_URL: ${PTERO_PLAYER_URL:-}
       PTERO_PLAYER_BINDINGS: ${PTERO_PLAYER_BINDINGS:-}

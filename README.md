@@ -2,11 +2,13 @@
 
 # Sysactyl Community
 
-**A self-hosted panel for game hosting communities.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
+**A standalone game and application panel for Linux.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
 
-[Installation guide](GUIDE.md) · [Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
+[Installation guide](GUIDE.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **0.5 alpha** · Start with a private test group. Sysactyl runs on a Linux VPS. Automatic server creation requires an existing Pterodactyl panel with Wings. Optional integrations start disabled.
+> **0.6 alpha** · Host directly on one VPS with Sysactyl Panel and its own Docker daemon. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
+>
+> **Private testing only.** The native daemon controls Docker. Storage has periodic enforcement, no hard filesystem cap. Use a dedicated Linux host with trusted operators, restricted network access and off-host backups. Read the [operating limits](GUIDE.md#19--deploy-on-a-standalone-vps) before deploying.
 
 ## Install on your VPS
 
@@ -20,20 +22,22 @@ Choose a mode and enter your hostname, such as `cloud.example.com`.
 
 | Choose | Use it when | What happens |
 | --- | --- | --- |
-| **1 · Fresh VPS** | TCP 80 and 443 are available | Caddy serves the panel and requests HTTPS |
-| **2 · Existing proxy** | Nginx or Caddy already runs here | The panel listens on 127.0.0.1:3030. Connect your HTTPS virtual host |
+| **1 · Panel + daemon** | You want independent hosting | Local Docker node, game ports, console, files, SFTP and snapshots |
+| **2 · Add Cloud** | You want credits and a storefront | Everything in 1 plus wallet, orders, shop and reward settings |
 | **3 · Check** | You want to inspect the release first | Validates the hostname, files and local configuration |
 | **0 · Exit** | You want to stop | Leaves the checkout in place |
 
 The bootstrap downloads the public repository into `sysactyl/`. It can offer Git and Docker packages on apt-based systems. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. DNS and firewall settings stay under your control.
 
-**Already know your hostname?** Replace the example below. Omit `--proxy` to use bundled Caddy.
+Guided setup offers DNS creation for a missing Cloudflare record, checks the web ports and configures Caddy for HTTPS on a fresh host. Allow the required ports at the provider. For a first deployment open **Servers → Request server**.
+
+**Already know your hostname?** Add `--cloud` for the credit dashboard. Replace the example below. Omit `--proxy` to use bundled Caddy.
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com --proxy
 ```
 
-Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 18-chapter manual.
+Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 20-chapter manual.
 
 <details>
 <summary>Inspect a checkout and run a dry check</summary>
@@ -71,7 +75,7 @@ Keep TCP 3030 private. Preserve the request Host and set the client IP header at
 After the first GitHub install, the panel returns the login page to web browsers and the bootstrap script to curl at the same address. The explicit `/install.sh` path always serves the script. Under the project hostname, use this form **only after** DNS, HTTPS and the public installer check have passed.
 
 ```bash
-bash <(curl -fsSL https://getsysactyl.swyve.lol)
+bash <(curl -s https://getsysactyl.swyve.lol)
 ```
 
 Each new operator enters their **own** hostname. The installer fetches this repository's main branch. When hosting a fork, review the pinned upstream in `get.sh` and `manage.sh`.
@@ -82,9 +86,9 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 
 | Area | Included | Connect separately |
 | --- | --- | --- |
-| **Cloud** | Accounts, role permissions, server quotas, a request queue and console links | Game infrastructure and runtime schedules |
-| **Performance** | Owner-only process CPU, RSS, HTTP traffic and database size every 3 seconds. Detail pages and CSV | Client API access for per-game CPU, RAM, network and disk every 20 seconds while viewed |
-| **Provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
+| **Native** | Node.js, Python, Java JAR and Paper templates, deployment queue, power, console, files, snapshots, temporary SFTP and scoped API | Local Docker Engine and registry access |
+| **Performance** | Owner-only process CPU, RSS, HTTP traffic and database size every 3 seconds and native container usage on demand. Detail pages and CSV | Client API access for per-game CPU, RAM, network and disk every 20 seconds while viewed |
+| **Legacy provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
 | **Players** | Manual roster, moderation history, bans, allowlists and reviewed commands | Paper plugin for live players, ping, TPS, world and mode. Scoped client key for console actions |
 | **Store** | Daily credits, vouchers, adjustable balances, a cart, orders, slots, RAM and disk | No cash checkout. Credits are internal units |
 | **Rewards** | Optional video and link tasks, server-side confirmation, cooldowns, daily caps and owner review | Eligible Lootably and Linkvertise publisher accounts |
@@ -96,6 +100,10 @@ Configure providers through the private `.env` file. [Environment reference](.en
 ## See the graphs
 
 Open **Admin → Panel health** after signing in as the owner. The first network rate appears after two readings. Open a server's **Performance** tab for container measurements. Each graph has its own detail page, an interval selector, keyboard inspection and a CSV download. History is kept in memory for up to one hour. [Connect a game server](GUIDE.md#17--monitor-live-resources).
+
+## Upgrade from 0.5
+
+Run `bash manage.sh update` and then `bash manage.sh native` in the checkout to opt in to the daemon. Your old links and Cloud preference stay in place. [See the upgrade instructions](GUIDE.md#20--choose-cloud-and-upgrade-safely). Use `bash manage.sh cloud-on` or `bash manage.sh cloud-off` to switch the customer dashboard.
 
 ## Operate an installation
 

@@ -1,0 +1,196 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import {spawn,execFileSync} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import {setTimeout as sleep} from 'node:timers/promises'
+
+const request={do:'request',mode:'native',template:1,name:'Test service',ram:1,disk:1}
+function client(port,origin=`http://127.0.0.1:${port}`){
+ let cookie=''
+ async function send(path,fields=null,status=fields?303:200,api=false,bearer){
+   const content=fields?(api?JSON.stringify(fields):new URLSearchParams(fields).toString()):null
+   const headers={host:new URL(origin).host,origin,...(bearer?{authorization:'Bearer '+bearer}:{cookie}),
+     'content-type':api?'application/json':'application/x-www-form-urlencoded'}
+   const {r,body}=await new Promise((resolve,reject)=>{
+     const req=http.request({host:'127.0.0.1',port,path,method:fields?'POST':'GET',headers},r=>{
+       let body=''
+       r.on('data',d=>{body+=d});r.on('end',()=>resolve({r,body}))
+     })
+     req.on('error',reject);req.end(content)
+   })
+   if(r.headers['set-cookie'])cookie=r.headers['set-cookie'][0].split(';')[0]
+   assert.equal(r.statusCode,status,`${path} ${fields?.do||''} ${r.statusCode} ${r.statusCode>=400?body.slice(-260):''}`)
+   return api?JSON.parse(body):body
+ }
+ return {send,login:(password,name='owner')=>send('/login',{name,password}),
+ act:(data,status)=>send('/action',data,status),
+ node:(op,args={},status=200,id=1,key)=>send(`/api/native/${id}/${op}`,args,status,true,key)}
+}
+async function until(fn,tries=20){
+ for(let i=0;i<tries;i++){
+   if(await fn())return
+   await sleep(500)
+ }
+ assert.fail('Expected state not reached')
+}
+test('Native queue, optional Cloud, isolated server controls, token scopes and cleanup',{timeout:35000},async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'sx-native-')),sock=dir+'/control.sock',calls=[]
+ const api=http.createServer(async(req,res)=>{
+   let body=''
+   for await(const part of req)body+=part
+   const {op,server}=JSON.parse(body)
+   calls.push([op,server])
+   res.end(JSON.stringify(({deploy:{created:true},logs:{text:'connected'},remove:{removed:true},
+     metrics:{status:'running',cpu:16,ram:40000,disk:10000,rx:0,tx:0,since:new Date().toISOString()}})[op]||{}))
+ })
+ // Loopback test double. The Docker smoke test exercises the production Unix socket.
+ api.listen(0,'127.0.0.1');await once(api,'listening')
+ const stub=join(dir,'transport.mjs')
+ writeFileSync(stub,`import http from 'node:http'
+ const original=http.request
+ http.request=(opts,...rest)=>original(opts.socketPath===process.env.SYSACTYL_SOCKET?
+   {...opts,socketPath:undefined,host:'127.0.0.1',port:${api.address().port}}:opts,...rest)`)
+ const port=16000+Math.floor(Math.random()*4000)
+ const env={...process.env,SYSACTYL_NATIVE:'1',SYSACTYL_CLOUD:'0',SYSACTYL_SOCKET:sock,
+   DATA_DIR:dir,PORT:port,PUBLIC_URL:`http://127.0.0.1:${port}`,NATIVE_PORTS:'25565',NATIVE_BIND:'127.0.0.1'}
+ const child=spawn(process.execPath,['--import',stub,'server.mjs'],{env})
+ child.stderr.pipe(process.stderr)
+ t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}api.close();rmSync(dir,{recursive:true,force:true})})
+ let log=''
+ for await(const part of child.stdout){log+=part;if(log.includes('Sysactyl ready'))break}
+ const o=client(port),a=client(port),b=client(port),secret=randomBytes(24).toString('hex')
+ await o.login(log.match(/password: (\w+)/)[1])
+ for(const path of ['/servers','/request','/manage','/user/1','/nodes/1/configuration','/queue','/engine','/templates','/connections','/monitors']){
+   const html=await o.send(path)
+   assert.doesNotMatch(html,/href="\/(?:wallet|store|earn|campaigns)"|NaN|undefined/)
+ }
+ for(const path of ['/wallet','/earn','/campaigns','/orders','/prices','/store','/rewards/linkvertise'])await o.send(path,null,404)
+ await o.act({do:'daily'},404)
+ await o.act({do:'config',group:'policy',brand:'Test panel',signup:'on'})
+ await a.send('/signup',{name:'first',password:secret})
+ await b.send('/signup',{name:'second',password:secret})
+ await a.act({do:'nativeSettings',node:1},403)
+ await a.send('/engine',null,403)
+ await a.act({...request,template:3,ram:2},400)
+ await a.act({...request,template:666},400)
+ await a.act(request)
+ await a.send('/servers/1/console',null,404)
+ await a.node('logs',{},404)
+ assert.match(await o.send('/queue'),/Approve/)
+ await o.act({do:'nativeJob',id:1,op:'approve'})
+ await until(async()=>/Open console/.test(await a.send('/servers/1')))
+ assert.equal(calls[0][1].port,25565)
+ for(const page of ['console','files','sftp','api','backups','startup','metrics','network']){
+   const html=await a.send('/servers/1/'+page)
+   assert.doesNotMatch(html,/undefined|NaN/)
+   assert.ok(!html.includes(calls[0][1].key))
+   await b.send('/servers/1/'+page,null,404)
+ }
+ assert.equal(JSON.parse(await a.send('/api/metrics/servers/1')).rows[0].cpu,16)
+ await b.node('logs',{},404)
+ await a.node('deploy',{},404)
+ await a.node('remove',{},404)
+ await a.node('delete',{path:'a'},400)
+ await a.node('health',{},403,'node')
+ await o.act({do:'nodeRelease',id:1,expected:'1',portKey:'127.0.0.1|25565'},400)
+ await o.act({do:'fulfill',id:1,state:'Retired'},400)
+ await o.act({do:'nativeSettings',auto:'on',node:1})
+ await b.act(request)
+ await until(async()=>/free IPv4 port/.test(await b.send('/servers/2')))
+ await b.act({do:'cancel',id:2})
+ assert.equal(calls.filter(([k])=>k==='deploy').length,1)
+ const key=(await a.node('issue')).value
+ await b.node('start',{},200,1,key)
+ await b.node('read',{},403,1,key)
+ await b.node('start',{},403,2,key)
+ await a.node('revoke')
+ await b.node('start',{},403,1,key)
+ await o.act({do:'nativeJob',op:'remove',id:1,confirm:'no'},400)
+ await o.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'})
+ await until(async()=>/Retired/.test(await a.send('/servers/1')))
+ await a.node('logs',{},404)
+ await a.act(request)
+ await until(async()=>/Open console/.test(await a.send('/servers/3')))
+ assert.equal(calls.at(-1)[1].port,25565)
+})
+
+// Only the official push job or an explicit operator request may launch real containers.
+const real=(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_EVENT_NAME==='push'&&
+  process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&process.env.GITHUB_REF==='refs/heads/main')||
+  process.env.SYSACTYL_DOCKER_TEST==='1'
+test('Docker VPS · deploy, reach service, inspect metrics, console, edit, restore, SFTP and delete',
+ {skip:!real,timeout:520000},async t=>{
+  const runId='sxci'+randomBytes(5).toString('hex'),tmp=mkdtempSync(join(tmpdir(),runId))
+  const port=36000+Math.floor(Math.random()*5000),env={...process.env,DOMAIN:'cloud.example.com',
+    COMPOSE_PROFILES:'proxy',NATIVE_PORTS:String(port),NATIVE_BIND:'127.0.0.1',SYSACTYL_CLOUD:'0'}
+  const docker=(...args)=>execFileSync('docker',args,{env,encoding:'utf8',timeout:270000,maxBuffer:12*1024*1024,stdio:['pipe','pipe','pipe']})
+  const compose=(...args)=>docker('compose','-p',runId,'-f','compose.yaml','-f','compose.native.yaml',...args)
+  const o=client(3030,'https://cloud.example.com')
+  let created=false
+  t.after(async()=>{
+    if(created)try{await o.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'});await sleep(4000)}catch{}
+    try{compose('down','--volumes','--timeout','5')}finally{rmSync(tmp,{recursive:true,force:true})}
+  })
+  try{
+    compose('build','app','daemon')
+    compose('up','-d','--wait','--wait-timeout','90','app')
+    let password
+    await until(()=>{password=compose('logs','--no-color','app').match(/Initial password: (\w+)/)?.[1];return password},20)
+    await o.login(password)
+    assert.ok((await o.node('health',{},200,'node')).version)
+    await o.act(request);created=true
+    await until(async()=>{
+      const page=await o.send('/servers/1')
+      if(/>Failed</.test(page))throw Error('Daemon deployment failed '+page.split('<main').pop().replace(/<[^>]+>/g,' ').slice(0,420))
+      return page.includes('Open console')
+    },160)
+    await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+port)).text()).includes('Server online')}catch{return false}})
+    await o.node('command',{line:'status'})
+    await until(async()=> (await o.node('logs')).text.includes('Online for'))
+    const metrics=JSON.parse(await o.send('/api/metrics/servers/1'))
+    assert.equal(metrics.status,'running')
+    assert.ok(metrics.rows[0].ram>0&&metrics.rows[0].disk>0&&metrics.rows[0].cpu>=0)
+    const path='verification.txt'
+    await o.node('write',{path,data:Buffer.from('original').toString('base64')})
+    await o.node('read',{path:'../etc/passwd'},503)
+    const {hash}=await o.node('read',{path})
+    await o.node('stop')
+    await o.node('backup')
+    const backup=(await o.node('backups')).items[0].id
+    await o.node('write',{path,hash,data:Buffer.from('modified').toString('base64')})
+    await o.node('restore',{backup,confirm:'restore'})
+    assert.equal((await o.node('read',{path})).hash,hash)
+    await o.node('dropBackup',{backup,confirm:'dropBackup'})
+    execFileSync('ssh-keygen',['-q','-t','ed25519','-N','','-f',tmp+'/identity'])
+    const key=readFileSync(tmp+'/identity.pub','utf8')
+    const ssh=await o.node('sftpOpen',{publicKey:key})
+    assert.ok(ssh.active&&ssh.fingerprint.startsWith('SHA256:'))
+    const answer=execFileSync('sftp',['-q','-oBatchMode=yes','-oConnectTimeout=10','-oStrictHostKeyChecking=accept-new',
+      '-oUserKnownHostsFile='+tmp+'/hosts','-P',String(ssh.port),'-i',tmp+'/identity','-b','-','player@127.0.0.1'],
+      {input:'pwd\nget verification.txt '+tmp+'/retrieved\n',encoding:'utf8',timeout:20000})
+    assert.match(answer,/\/data/)
+    assert.equal(readFileSync(tmp+'/retrieved','utf8'),'original')
+    await o.node('sftpClose')
+    await o.node('start')
+    await o.node('restart')
+    await o.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'})
+    await until(async()=>/Retired/.test(await o.send('/servers/1')),50)
+    created=false
+    await o.node('logs',{},404)
+  }catch(err){
+    if(process.env.GITHUB_ACTIONS==='true'){
+      try{
+        console.error(compose('ps','-a').slice(-1200),compose('logs','--tail','8','daemon').slice(-860))
+        for(const id of docker('ps','-a','--filter','name=sysactyl-n-','--format','{{.Names}}').trim().split('\n')){
+          if(/^sysactyl-n-[0-9a-f]{32}-sftp$/.test(id))execFileSync('docker',['logs','--tail','10',id],{stdio:'inherit'})
+        }
+      }catch{}
+    }
+    throw err
+  }
+})

@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 0.4 alpha is a self-hosted account, credit, ticket and server management panel. It uses one Node.js 24 service and SQLite. You need a separate game host to run real servers. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 0.6 alpha hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -32,7 +32,7 @@ The project owner's example uses the DNS zone swyve.lol with record name getsysa
 
 ## 03 · Install from GitHub
 
-Replace cloud.example.com with your hostname. Run this inside Bash on your Linux VPS from a directory you control, such as your home folder. Review get.sh and install.sh in the official repository before running them. Running get.sh without a hostname opens a menu. Append --proxy when another service owns ports 80 or 443. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. The installer does not edit DNS.
+Replace cloud.example.com with your hostname. Run this inside Bash on your Linux VPS from a directory you control, such as your home folder. Review get.sh and install.sh in the official repository before running them. Running get.sh without a hostname opens a menu. Append --proxy when another service owns ports 80 or 443. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. Guided mode can create a missing Cloudflare DNS record with your approval.
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com
@@ -83,7 +83,7 @@ curl -fsSL https://cloud.example.com/install.sh | head -n 5
 After DNS, HTTPS and the installer check succeed, a curl request at the root of the domain opens the setup script. A browser gets the panel. The explicit /install.sh path always serves the script. Bypass page caching and browser challenges for the installer. Confirm the response is the expected Bash file before sharing the command. Other operators should enter their own hostname at the prompt.
 
 ```sh
-bash <(curl -fsSL https://getsysactyl.swyve.lol)
+bash <(curl -s https://getsysactyl.swyve.lol)
 ```
 
 To save the installer for inspection first, use the following alternative. The downloaded script clones the main branch.
@@ -96,11 +96,13 @@ bash sysactyl-install.sh cloud.example.com
 
 ## 06 · Set up the community
 
-Set the brand and announcement in Workspace. Review registration before opening it. Use Users & credits to create a customer and a staff account. For a trial, give the customer 500 credits with a clear reason. Under Prices & rewards set the daily award, sign-up amount and prices. Use Vouchers for a limited code.
+Set the brand and announcement in Workspace. Review registration before opening it. Use Users or Users & credits to create a customer and a staff account. If Cloud is enabled, for a trial give the customer 500 credits with a clear reason. Under Prices & rewards set the daily award, sign-up amount and prices. Use Vouchers for a limited code.
 
 Log in as the customer in a second browser profile. Claim the daily reward in Wallet, then use Store, Cart, Confirm purchase and Orders. Buying a slot raises the account limit. Check the credit ledger and remaining capacity. Credits are internal units. There is no cash checkout. Chapter 16 covers optional video and Linkvertise rewards.
 
 ## 07 · Nodes, allocations and server requests
+
+For native mode, use the local node and request form in chapter 19. The rest of this chapter describes optional external hosting.
 
 Under Free plan & uptime set default quotas, the queue switch, the displayed uptime description and the external Pterodactyl HTTPS origin. The uptime field describes your plan. Enforce runtime separately on the host.
 
@@ -122,6 +124,8 @@ Fields are name, ping in milliseconds, minutes online, world and game mode. The 
 Use search, click Manage and review a whisper, kick, ban, pardon, allowlist change or game mode change. Whispers need text. Kicks and bans need a reason. Check the target and command. By default, run it yourself in the external console, verify the result, then select Mark applied. Cancel a wrong command. History keeps up to 100 entries per server. Whisper content is hidden in history. Pending commands are stored in the database until closed. Do not send secrets.
 
 ## 09 · Optional console connection
+
+For native Minecraft servers, reviewed commands go straight to the local process. These external API steps apply to legacy connections.
 
 Keep manual mode unless you have verified the game server is Minecraft Java. Create a dedicated Pterodactyl client credential with only the necessary server access and command permission. Never use an application admin key. On the VPS edit the private .env file with sudoedit .env. Keep DOMAIN and COMPOSE_PROFILES. Add the three settings shown below with your own values.
 
@@ -155,7 +159,7 @@ Appearance lets each account select Ember, Iris, Lagoon, Sky, Sakura or Frost an
 
 ## 12 · Backup, update and recovery
 
-In 0.4, run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
+Run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
 
 ```sh
 umask 077
@@ -297,7 +301,7 @@ Check the wallet and Reward events at /conversions together. The daily cap reset
 
 Open Admin → Panel health as the owner. Allow three seconds for the first measurement and two measurements for the first network rate. No API key is required for this page. CPU is the Sysactyl process's CPU time, with one logical core at 100%. RAM is resident process memory. Network measures bytes per second received and sent on the panel's HTTP sockets. Storage totals the SQLite database, write-ahead log and shared memory files. These measurements cover the app only. The VPS can also have unrelated workloads.
 
-For game servers, install or update Sysactyl first. Configure the exact HTTPS address of your Pterodactyl panel under /hosting. Use an account that can view resources for the intended servers. Generate a dedicated Client API key for that account. Keep its permissions narrow and keep this key separate from the Application API and console keys.
+Native servers collect measurements directly from Docker. Open Performance on an assigned server. The following steps are only for external Pterodactyl servers. Configure the exact HTTPS address of your Pterodactyl panel under /hosting. Use an account that can view resources for the intended servers. Generate a dedicated Client API key for that account. Keep its permissions narrow and keep this key separate from the Application API and console keys.
 
 On the VPS, edit the private .env file in your Sysactyl checkout. Replace the example values, omit the trailing slash and keep the file out of Git. Leave PTERO_METRICS_BINDINGS empty for servers successfully provisioned by Sysactyl with the matching game panel and customer binding. For manual links, explicitly pair each local server ID with the eight-character identifier from the connected Pterodactyl server's URL. Confirm the customer and remote server match before granting access.
 
@@ -319,10 +323,55 @@ Choose 1, 5, 15 or 60 minutes. Open any chart to inspect its latest readings. Ho
 
 ## 18 · Navigate the workspace
 
-Cloud opens your overview, resource limits, wallet, shop and support. The Sysactyl logo returns to Cloud. Check My requests for the history of server requests. Credit history and Orders have separate pages.
+When enabled, Cloud opens your overview, resource limits, wallet, shop and support. The Sysactyl logo returns to Cloud. Check My requests for the history of server requests. Credit history and Orders have separate pages.
 
-Open Servers for your game servers, network details, performance and players. An empty installation has no servers until the host approves or provisions a request. Use the connected Pterodactyl panel to open the full console.
+Open Servers for your game servers, network details, performance and players. An empty installation has no servers until the host approves or provisions a request. Native servers have a Console tab. External servers link to their existing provider.
 
 Admin is for owners. Open Nodes to manage allocations inside a node. Deployment profiles, integration status, reward settings, verified reward events and account management each have their own page. Staff can use the support inbox. Customers can only view their own assigned game server graphs.
 
 Use Find a page, Ctrl+K or Command+K to jump to an available page. On phones use the bottom tabs and the navigation menu. In Appearance choose a theme and dot pattern. Your device's reduced motion setting disables entry, scrolling and background animations.
+
+## 19 · Deploy on a standalone VPS
+
+A fresh installation runs Sysactyl Panel, the Sysactyl daemon and a private SQLite database. Docker runs the servers. Neither Pterodactyl nor Wings is required. The daemon serves this one Linux VPS. Extra records in Nodes are inventory only. Separate machines need separate installations. Keep sign-ups and automatic customer approval off until you trust the people who will run code on this host.
+
+Connect by SSH and run the GitHub bootstrap from chapter 3 without arguments. Select 1 for just the panel and daemon or 2 to add Cloud. Enter your hostname. When DNS is missing and Python 3 is installed, you can choose to create a DNS-only A record via Cloudflare. You supply the public IPv4 address and a token for Zone Read and DNS Edit for the selected zone. The prompt hides the token. It is never saved by Sysactyl. The helper asks for confirmation and leaves existing records intact. With any other provider, add an A record pointing to the VPS. Remove stale AAAA records if the host has no working IPv6. Do not use the Cloudflare HTTP proxy for ordinary game ports.
+
+Allow TCP 80 and 443 in the VPS provider firewall. Caddy handles the certificate on a fresh host. If ports are occupied, use the proxy instructions in chapter 4. The installer does not change your existing web server or firewall. Save the owner password shown at setup and change it after you sign in. If setup is interrupted after the account exists, resume from bash manage.sh and use chapter 13 if you lost the password.
+
+Open Admin, Native daemon. Confirm the Docker connection, then open Nodes, Local VPS, Allocations. First launch on an empty database creates TCP slots 25565 through 25574 on all IPv4 interfaces, with the panel hostname as the display alias. Change aliases to a direct game hostname if necessary. Creating slots does not open ports. Grant only required inbound traffic at your provider. Edit capacities under the local node. The installer starts with 72% of RAM and 70% of free Docker disk space as scheduling limits. Set NATIVE_HOST, NATIVE_BIND and NATIVE_PORTS before the first launch to override initial ports. Subsequent changes belong in Nodes.
+
+Open Servers and choose Request server. Pick Node.js service with 1 GiB RAM and 1 GiB disk for a quick test. An owner request goes straight into the worker. Customer requests wait for Server queue approval unless you turn on automatic approval. The worker reserves capacity and one free port, prepares the volume and starts a container. If it needs capacity, add a port or adjust the node. If Docker fails, fix the problem and choose Retry in Server queue. Reload the server overview to see its status. Ready means the container exists. Open Console to check the running process. Type status to test the Node starter. Visit its assigned address using HTTP to see Server online.
+
+Node.js 24 and Python 3.12 include small HTTP starters. Replace the entry file in Files and restart. Use the PORT environment variable. Java 21 custom JAR deployments stay stopped until you upload the JAR shown on Startup. For Paper, select the version, review the Minecraft EULA yourself and accept it only if you agree. The installer checks the Paper build digest before writing server.jar. Minecraft also needs external downloads on its first launch. Check the console for completion and use chapter 15 for the optional live player plugin. The daemon sends reviewed commands directly to native server input.
+
+Server templates are grouped by name under Admin. Create or disable native templates with a fixed runtime, CPU percentage, entry file, internal TCP port and restart policy. Existing deployments keep their original settings. This release does not import third-party egg scripts or accept arbitrary Docker images. Performance reads container CPU, RAM, traffic and data volume size while viewed. Allow two readings for network rates. Stopped containers report zero CPU and RAM.
+
+The Files page supports folders, text edits up to 1 MiB, uploads and downloads up to 16 MiB, rename and delete. An existing name blocks accidental upload replacement. To transfer larger files, open SFTP and paste only an Ed25519 public key. Use the displayed host, temporary TCP port, username player and your local private key. Check the host fingerprint. Allow the temporary port only from your own IP at the provider. Close SFTP when done. It expires after 30 minutes.
+
+Stop the game and close SFTP before taking or restoring one of the three local snapshots. Restore replaces current files. Make an off-host copy using SFTP first. The panel database backup does not include game data or snapshots. Permanent removal in Admin requires typing DELETE followed by a space and the server number. This destroys game data and snapshots and only then releases the port and customer quota.
+
+On a server's API page, the assigned customer can generate a 30-day token. The next token replaces the old one. Use HTTPS with a Bearer token and application/json. POST an empty JSON object to /api/native/1/metrics after replacing 1 with your server ID. The same token can call start, stop and restart for this server. Revoke it when done. Do not include it in screenshots or client-side JavaScript.
+
+Treat this as a private alpha. The daemon has Docker socket privileges on the VPS. Only its Unix control socket is shared with the panel. Resource limits include Docker CPU, RAM and process controls. Disk usage is measured periodically. Over-quota services are stopped after detection. A rapid write can fill storage before detection. Snapshots also use space outside the game allowance. Use a dedicated host, network controls that restrict access to host services, private networks and cloud metadata, off-host backups and filesystem quotas before considering unrelated tenants. Do not offer arbitrary public code execution on this build.
+
+## 20 · Choose Cloud and upgrade safely
+
+Installer option 1 gives you Servers, Console, Files, Backups, performance, tickets and Admin. Store and reward routes are disabled. Option 2 includes the credit economy, store, cart and Cloud dashboard. Selecting Cloud does not activate publisher accounts. Chapters 6 and 16 explain the optional rewards setup.
+
+From the checkout, use one of these commands to change the Cloud preference. The app container restarts. Existing balances, orders and game files are kept. Resolve pending ad campaigns before disabling Cloud, because reward callbacks are blocked while it is off.
+
+```bash
+bash manage.sh cloud-on
+bash manage.sh cloud-off
+```
+
+Upgrading from 0.5 preserves the existing installation and leaves its Cloud enabled. First back up .env and your data separately. Run the update and review its changes, then enable the local daemon if you want it to manage new servers. The extra service receives the local Docker socket. Existing Pterodactyl links keep using their original provider. There is no automatic import of external game files.
+
+```bash
+cd ~/sysactyl
+bash manage.sh update
+bash manage.sh native
+```
+
+If you already have nodes or active servers, create a local node with its own unused allocations and select that node under Admin, Native daemon. Do not reuse live Wings ports. For migrations, stop the old server, keep a backup, transfer the files to a compatible stopped native deployment, and verify the new process and game connection before changing any public address or retiring the old server.

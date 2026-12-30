@@ -4,7 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 [[ -f .env && ! -L .env ]] || { echo 'Run bash install.sh with your hostname first.' >&2; exit 1; }
 admin=()
 if (( EUID != 0 )); then admin=(sudo); fi
-unset DOMAIN COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES
+unset DOMAIN COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES SYSACTYL_CLOUD
 compose(){ "${admin[@]}" docker compose "$@"; }
 host=$("${admin[@]}" sed -n 's/^DOMAIN=//p' .env)
 mode=$("${admin[@]}" sed -n 's/^COMPOSE_PROFILES=//p' .env)
@@ -12,7 +12,7 @@ mode=$("${admin[@]}" sed -n 's/^COMPOSE_PROFILES=//p' .env)
 printf '\n  Sysactyl    /    %s    ·    %s\n\n' "$host" "$mode"
 action="${1:-}"
 if [[ -z "$action" ]]; then
-  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  0   Exit\n\n  Choose [1]  '
+  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  0   Exit\n\n  Choose [1]  '
   read -r action </dev/tty
 fi
 backup(){
@@ -57,6 +57,28 @@ case "${action:-1}" in
   4|restart) compose restart ;;
   5|logs) compose logs --tail 70 ;;
   6|resume) if [[ "$mode" == proxy ]]; then exec bash install.sh "$host" --proxy; fi; exec bash install.sh "$host" ;;
+  7|native)
+    if "${admin[@]}" grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
+      echo '  Native service already configured. Use resume to rebuild.'
+      exit 0
+    fi
+    printf '  The local daemon receives Docker socket access. Back up and enable it on this VPS? [y/N] '
+    read -r confirm </dev/tty
+    [[ "$confirm" == [Yy] ]] || exit 0
+    backup
+    args=("$host" --enable-native)
+    if [[ "$mode" == proxy ]]; then args+=(--proxy); fi
+    exec bash ./install.sh "${args[@]}" ;;
+  8|9|cloud-on|cloud-off)
+    value=0
+    if [[ "$action" == 8 || "$action" == cloud-on ]]; then value=1; fi
+    if "${admin[@]}" grep -q '^SYSACTYL_CLOUD=' .env; then
+      "${admin[@]}" sed -i "s/^SYSACTYL_CLOUD=.*/SYSACTYL_CLOUD=$value/" .env
+    else
+      printf '\nSYSACTYL_CLOUD=%s\n' "$value" | "${admin[@]}" tee -a .env >/dev/null
+    fi
+    compose up -d --no-deps --force-recreate app
+    echo '  Cloud preference saved. Existing balances and order history have been kept.' ;;
   0|exit) exit 0 ;;
   *) echo 'Choose status, backup, update, restart, logs or resume.'; exit 1 ;;
 esac

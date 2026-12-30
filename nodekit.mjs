@@ -143,7 +143,7 @@ const NodeKit=(()=>{
  }
 
 
- function html({fleet,list,id='',tab='Overview',filter='all',offset=1,demo=false,defaults=initial}){
+ function html({fleet,list,local=false,id='',tab='Overview',filter='all',offset=1,demo=false,defaults=initial}){
   const n=fleet.find(x=>x.id===id),isNew=id==='new'
   const root=demo?'#Admin/Nodes':'/nodes'
   const url=(node,section='Overview',tail='')=>root+'/'+node+'/'+(demo?section:section.toLowerCase())+tail
@@ -172,6 +172,9 @@ const NodeKit=(()=>{
   if(tab==='Overview'){
     const metrics=[['Memory',u.ram,+v[6]],['Storage',u.disk,+v[7]],['Ports',u.used,n.ports.length]]
     return view(`<div class="nk-three">${metrics.map(([label,a,b],i)=>card(label,`<div class="nk-total">${i===2?a:gb(a)} <small>/ ${i===2?b:gb(b)}</small></div>${meter(a,b,label)}`)).join('')}</div><div class="nk-pair">${card('Node information',q('Location',v[1])+q('Hostname',v[2])+q('Access',v[12])+q('Maintenance',v[14])+form('nodeToggle',button(v[14]==='On'?'End maintenance':'Enable maintenance'),{id}))}${card('Hosting',`<a class="nk-jump" href="${nav('Allocations')}">${ic('ports')}<div><b>Allocations</b><small>${n.ports.length-u.used} free · ${u.used} assigned</small></div>${ic('next')}</a><a class="nk-jump" href="${nav('Servers')}">${ic('server')}<div><b>Servers</b><small>${u.servers} on this node</small></div>${ic('next')}</a>${anchor(nav('Settings'),'Edit node settings')}`)}</div>`)
+  }
+  if(tab==='Configuration'&&local){
+    return view(card('Sysactyl daemon',q('Control channel','Local Unix socket')+q('File storage','Dedicated Docker volumes')+q('SFTP','Temporary key-only port per server')+q('Browser upload','16 MiB')+anchor('/engine','Deployment settings','nk-primary')))
   }
   if(tab==='Configuration'){
     return view(`<div class="nk-pair">${card('Connection',q('Daemon',v[3].toLowerCase()+'://'+v[2]+':'+v[4])+q('SFTP',v[2]+':'+v[5])+q('Proxy',v[13])+q('Upload limit',v[11]+' MB')+anchor(nav('Settings'),'Edit connection'))}${card('Configuration reference',`<pre>${e(JSON.stringify({host:v[2],tls:v[3]==='HTTPS',api_port:+v[4],sftp_port:+v[5],data:v[10]},null,2))}</pre><p>Reference only. These settings do not connect to a daemon.</p>`)}</div>`)

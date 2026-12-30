@@ -1,3 +1,4 @@
+import {nativeInterval} from './native.mjs'
 import { statSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 
@@ -89,12 +90,13 @@ function decode(body){
 }
 
 // Reuse in-flight requests across tabs. Never carry metrics over to a reassigned server.
-function createMonitor({dir,cfg,wings,env=process.env,request=fetch,now=Date.now,clock=()=>performance.now()}){
+function createMonitor({dir,cfg,wings,native,env=process.env,request=fetch,now=Date.now,clock=()=>performance.now()}){
   const app=appSampler(dir), cache=new Map()
   const url=env.PTERO_METRICS_URL, key=env.PTERO_METRICS_KEY
   const bindings=new Set((env.PTERO_METRICS_BINDINGS||'').split(',').map(x=>x.trim()))
   const ready=()=>!!(key && url && cfg().panel===url && /^https:\/\/[^/?#@]+$/.test(url))
   function linked(s){
+    if(s?.ref?.startsWith('native-'))return s.state==='Ready'&&native?.live(s.id)
     if(!ready()||s?.state!=='Ready'||!/^[0-9a-f]{8}$/.test(s.ref))return false
     if(bindings.has(`${s.id}=${s.ref}`))return true
     const job=wings.job(s.id)
@@ -106,9 +108,18 @@ function createMonitor({dir,cfg,wings,env=process.env,request=fetch,now=Date.now
   function prune(){
     for(const [key,v] of cache)if(!v.pending&&clock()-v.checked>HOUR)cache.delete(key)
   }
-  async function collect(series,ref){
+  async function collect(series,server,interval){
+    const ref=server.ref
     let failure='unavailable'
     try{
+      if(ref.startsWith('native-')){
+        const {raw,status}=await native.metrics(server)
+        if(!Object.values(raw).every(valid))throw Error('Invalid native measurements')
+        reading(series,raw,interval,now(),clock())
+        series.status=status
+        series.error=''
+        return
+      }
       const res=await request(`${url}/api/client/servers/${ref}/resources`,{
         headers:{Accept:'application/json', Authorization:'Bearer '+key},
         redirect:'error',signal:AbortSignal.timeout(7000)
@@ -129,6 +140,7 @@ function createMonitor({dir,cfg,wings,env=process.env,request=fetch,now=Date.now
   }
   async function game(server,window=5){
     if(!linked(server))return summarize({rows:[],status:'unlinked',error:'unlinked'},GAME_INTERVAL,'server',now(),window)
+    const interval=server.ref.startsWith('native-')?nativeInterval:GAME_INTERVAL
     const cacheKey=id(server)
     let series=cache.get(cacheKey)
     if(!series){
@@ -141,11 +153,11 @@ function createMonitor({dir,cfg,wings,env=process.env,request=fetch,now=Date.now
       series={rows:[],checked:-Infinity}
       cache.set(cacheKey,series)
     }
-    if(!series.pending&&clock()-series.checked>=GAME_INTERVAL){
-      series.pending=collect(series,server.ref).finally(()=>{series.pending=null})
+    if(!series.pending&&clock()-series.checked>=interval){
+      series.pending=collect(series,server,interval).finally(()=>{series.pending=null})
     }
     if(series.pending)await series.pending
-    return summarize(series,GAME_INTERVAL,'server',now(),window)
+    return summarize(series,interval,'server',now(),window)
   }
   return {
     game,ready,linked,app:app.read,forget:s=>cache.delete(id(s)),

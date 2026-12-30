@@ -12,3 +12,13 @@ test.mjs
 !paper/
 !paper/SysactylLive.jar
 !public/icon.png
+!public/native.js
+!native/
+!native/agent.py
+!native/sftp.py
+!native/disk.py
+!native/Dockerfile
+native/__pycache__/
+native/*.pyc
+native/*.test.py
+native/dns.py

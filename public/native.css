@@ -1,0 +1,15 @@
+/* Sysactyl native server tools */
+.native-tools,.native-tools [data-list]{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.native-tools [data-list]{gap:0}
+.native-tools [data-feedback]:not([hidden]),.native-tools [data-ssh]{font:14px/1.55 Mono,monospace;color:#8de0c6;overflow-wrap:anywhere}
+.native-tools [data-feedback].bad,.native-tools .alert,button.alert{color:#ff9c94}
+.native-tools[aria-busy=true] [data-operation]{opacity:.7}
+.native-head,.console-card form{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.console-card form{align-items:end}.console-card form label{flex:1 1 220px}
+.native-tools pre,.native-tools textarea{background:#0c0d0e;color:#ebecee;border:1px solid var(--line);border-radius:12px;font:14px/1.6 Mono,monospace;white-space:pre-wrap;word-break:break-word;padding:18px;overflow:auto;max-width:100%;width:100%;margin:0}
+.native-tools [data-output]{height:clamp(250px,46vh,600px)}
+.native-tools .row{flex-wrap:wrap}.native-tools .row strong{overflow-wrap:anywhere}.native-tools button{font-size:14px}
+.native-tools [data-token]{user-select:all}
+body main>.sx-subtabs{display:flex;flex-wrap:wrap;overflow:visible}
+body main>.sx-subtabs a{padding:10px 12px}
+@media(max-width:700px){.native-tools .actions{gap:6px}.native-tools button{padding:10px}.native-tools section{padding:14px}.native-tools [data-output]{padding:12px;font-size:13px}.native-tools input{font-size:16px}}

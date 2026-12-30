@@ -1,3 +1,4 @@
+import {createNative,cloudActions,cloudPages} from './native.mjs'
 import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
 import {telemetry} from './telemetry.mjs'
@@ -20,7 +21,7 @@ const tls=base.protocol==='https:'
 if(base.href!==base.origin+'/'||(!tls && !['http://127.0.0.1:'+port,'http://localhost:'+port].includes(base.origin)))throw Error('Use an HTTPS origin without a path or leave PUBLIC_URL unset')
 const favicon=readFileSync(new URL('./public/icon.png',import.meta.url))
 const installer=readFileSync(new URL('./get.sh',import.meta.url))
-const css=Object.fromEntries(['app','assets','nodes','features','integrations','workspace'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
+const css=Object.fromEntries(['app','assets','nodes','features','integrations','workspace','native'].map(n=>['/'+n+'.css',readFileSync(new URL('./public/'+n+'.css',import.meta.url))]))
 const dir=process.env.DATA_DIR||fileURLToPath(new URL('./data',import.meta.url))
 mkdirSync(dir,{recursive:true,mode:0o700})
 const db=new DatabaseSync(dir+'/sysactyl.sqlite')
@@ -48,7 +49,9 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, uid INTEGER REFERENCES 
 const get=(sql,...a)=>db.prepare(sql).get(...a)
 const run=(sql,...a)=>db.prepare(sql).run(...a)
 const all=(sql,...a)=>db.prepare(sql).all(...a)
-const cfg=()=>({...defaults,...JSON.parse(get('SELECT settings FROM config WHERE id=1')?.settings||'{}')})
+const nativeEnabled=process.env.SYSACTYL_NATIVE==='1'
+const cloudEnabled=nativeEnabled?process.env.SYSACTYL_CLOUD==='1':process.env.SYSACTYL_CLOUD!=='0'
+const cfg=()=>({...defaults,...JSON.parse(get('SELECT settings FROM config WHERE id=1')?.settings||'{}'),cloud:cloudEnabled,native:nativeEnabled,...(cloudEnabled?{}:{starting:0,store:false})})
 const token=(n=32)=>randomBytes(n).toString('hex')
 const digest=s=>createHash('sha256').update(s).digest('hex')
 const hash=promisify(scrypt)
@@ -117,7 +120,7 @@ function fleet(){
 function machines(nodes){
  const ownerOf=new Map()
  for(const n of nodes)for(const a of n.ports)if(a.server)ownerOf.set(a.server,n.id)
- return all("SELECT s.id,s.name,s.ram,s.disk,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE s.state='Ready' OR (s.state='Queued' AND EXISTS(SELECT 1 FROM wings_jobs j WHERE j.sid=s.id AND j.port IS NOT NULL))").map(row=>({...row,id:String(row.id),node:ownerOf.get(String(row.id))}))
+ return all("SELECT s.id,s.name,s.ram,s.disk,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE s.state='Ready' OR (s.state='Queued' AND (EXISTS(SELECT 1 FROM wings_jobs j WHERE j.sid=s.id AND j.port IS NOT NULL) OR EXISTS(SELECT 1 FROM native_jobs j WHERE j.sid=s.id AND j.spec IS NOT NULL)))").map(row=>({...row,id:String(row.id),node:ownerOf.get(String(row.id))}))
 }
 function writeNode(node){
  run('UPDATE infra SET body=? WHERE id=?',JSON.stringify(node),+node.id)
@@ -129,7 +132,7 @@ const directory=id=>JSON.parse(get('SELECT body FROM player_records WHERE sid=?'
 const writeDirectory=(id,data)=>run('INSERT OR REPLACE INTO player_records VALUES(?,?)',id,JSON.stringify(data))
 // Command access is opt-in per external server and per local server assignment.
 // Only use a trusted operator-supplied URL. Never accept a destination from a player form.
-const bridge=(s,c)=>!!(process.env.PTERO_PLAYER_KEY&&c.panel&&process.env.PTERO_PLAYER_URL===c.panel&&/^https:\/\/[^/]+$/.test(c.panel)
+const bridge=(s,c)=>native.live(s.id)||!!(process.env.PTERO_PLAYER_KEY&&c.panel&&process.env.PTERO_PLAYER_URL===c.panel&&/^https:\/\/[^/]+$/.test(c.panel)
  &&(process.env.PTERO_PLAYER_BINDINGS||'').split(',').includes(`${s.id}=${s.ref}`))
 const assigned=(id,uid)=>{
  const server=get("SELECT * FROM servers WHERE id=? AND uid=? AND state='Ready'",id,uid)
@@ -149,16 +152,21 @@ async function dispatchPlayer(u,p,key){
    state.rev++
    writeDirectory(id,state)
    run('INSERT INTO audit(uid,info,ts) VALUES(?,?,?)',u.id,`Console dispatch requested · #${id} · ${state.pending.kind}`,Date.now())
-   return {url:`${c.panel}/api/client/servers/${server.ref}/command`,command:state.pending.command}
+   return {local:native.live(id),url:`${c.panel}/api/client/servers/${server.ref}/command`,command:state.pending.command}
  })
  let status='Delivery uncertain. Check the game console before taking further action.'
  try{
+  if(task.local){
+   await native.command(id,task.command)
+   status='Sent to the native server. Check the console for the result.'
+  }else{
   const response=await fetch(task.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
    'Authorization':`Bearer ${process.env.PTERO_PLAYER_KEY}`,'Content-Type':'application/json',Accept:'application/json'
   },body:JSON.stringify({command:task.command})})
   if(response.status===204)status='Command accepted by the panel. Check the game console for its result.'
   else status='Unexpected response from the panel. Verify the console and the connection settings.'
   await response.body?.cancel()
+  }
  }catch{}
  run('UPDATE sessions SET flash=? WHERE key=?',status,key)
  return `/servers/${id}/players`
@@ -173,6 +181,7 @@ function action(u,p,c,key,encoded){
 
 
 
+ if(['nativeSettings','nativeJob','template'].includes(a))return done(native.admin(p,u),'Native settings or deployment updated.')
  if(a==='linkStart'){
    earn.start(u,key)
    return done('/earn','Task opened for 30 minutes. Follow the link below and return in this browser.')
@@ -184,7 +193,7 @@ function action(u,p,c,key,encoded){
  }
  if(['wingsSave','wingsUser','wingsRetry','earnConfig','creditReview'].includes(a)){
    permitted(owner)
-   if(a==='wingsSave')wings.save(p,c)
+   if(a==='wingsSave'){check(!native.enabled||!p.local||p.local!==native.settings().node,'Use a separate node for legacy deployments.');wings.save(p,c)}
    if(a==='wingsUser')wings.map(p)
    if(a==='wingsRetry')wings.retry(p)
    if(a==='earnConfig')earn.configure(p,c)
@@ -273,15 +282,24 @@ function action(u,p,c,key,encoded){
    check(c.queue,'New requests are paused.')
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
+   const local=p.mode==='native'
+   const template=local?native.plan(p.template,p.eula):null
    const auto=p.mode==='auto'
+   check(local||!native.enabled||c.panel,'Choose a native server template.')
    if(auto)check(wings.ready(),'This plan is paused.')
-   const id=run("INSERT INTO servers(uid,name,game,ram,disk,state,ts) VALUES(?,?,?,?,?,'Queued',?)",uid,name,auto?c.wings.name:text(p.game,1,70),ram,disk,now).lastInsertRowid
+   const id=run("INSERT INTO servers(uid,name,game,ram,disk,state,ts) VALUES(?,?,?,?,?,'Queued',?)",uid,name,local?template.name:auto?c.wings.name:text(p.game,1,70),ram,disk,now).lastInsertRowid
+   if(local){
+     const phase=native.enqueue(id,template,owner)
+     audit('Native server #'+id+' requested · '+template.name)
+     return done('/servers/'+id,phase==='Review'?'Waiting for host approval. Resources are reserved.':'Queued for deployment on the local VPS.')
+   }
    if(auto){wings.enqueue(id);return done('/servers/'+id,'Provisioning queued. Your resources are reserved.')}
    return done('/servers/'+id,'Request queued. Resources are reserved until staff review.')
  }
  if(a==='cancel'){
    let id=int(p.id)
    notFound(get("SELECT id FROM servers WHERE id=? AND uid=? AND state='Queued'",id,uid))
+   native.cancel(id)
    wings.manual(id)
    check(run("UPDATE servers SET state='Cancelled' WHERE id=? AND uid=? AND state='Queued'",id,uid).changes,'This request is no longer pending.')
    return done('/servers','Request cancelled. Resources released.')
@@ -325,6 +343,7 @@ function action(u,p,c,key,encoded){
  }
  permitted(owner)
  if(NodeKit.operations.includes(a)){
+   native.protect(p)
    wings.protectNode(p)
    const nodes=fleet(),servers=machines(nodes)
    const next=a==='nodeCreate'?String(run("INSERT INTO infra(body) VALUES('{}')").lastInsertRowid):''
@@ -337,6 +356,7 @@ function action(u,p,c,key,encoded){
  if(a==='fulfill'){
    const id=int(p.id),v=get('SELECT * FROM servers WHERE id=?',id)
    notFound(v)
+   check(!native.job(id),'Use the native deployment controls for this server.')
    const state=choice(p.state,['Ready','Declined','Retired'])
    check(v.state==='Queued'&&state!=='Retired'||v.state==='Ready'&&state==='Retired','Request already processed.')
    if(state==='Retired'){
@@ -462,10 +482,11 @@ async function body(req){
 const fromSession=key=>get('SELECT * FROM sessions WHERE key=? AND expires>?',key,Date.now())
 
 
-const shared={db,run,get,all,tx,cfg,byId,change,check,permitted,int,text,token,digest,limit,fromSession,fleet,machines,writeNode,assigned,directory}
+const shared={notFound,db,run,get,all,tx,cfg,byId,change,check,permitted,int,text,token,digest,limit,fromSession,fleet,machines,writeNode,assigned,directory}
 const wings=provisioning(shared),live=telemetry(shared),earn=rewards(shared)
-const monitor=createMonitor({dir,cfg,wings})
-const scripts=Object.fromEntries(['motion','graphs'].map(name=>['/'+name+'.js',readFileSync(new URL('./public/'+name+'.js',import.meta.url))]))
+const native=createNative(shared,{host:base.hostname})
+const monitor=createMonitor({dir,cfg,wings,native})
+const scripts=Object.fromEntries(['motion','graphs','native'].map(name=>['/'+name+'.js',readFileSync(new URL('./public/'+name+'.js',import.meta.url))]))
 const plugin=readFileSync(new URL('./paper/SysactylLive.jar',import.meta.url))
 const refreshJS=readFileSync(new URL('./public/roster.js',import.meta.url))
 async function jsonBody(req){
@@ -481,6 +502,7 @@ async function jsonBody(req){
  return value
 }
 wings.start()
+native.start(s=>{monitor.forget(s);live.remove(s.id)})
 
 async function metrics(path,url,key,u){
   permitted(u?.active)
@@ -533,6 +555,16 @@ const service=http.createServer(async(req,res)=>{
    const u=session?byId(session.uid):null,c=cfg()
 
 
+   if(path.startsWith('/api/native/')){
+     res.setHeader('Content-Type','application/json; charset=utf-8')
+     try{return res.end(JSON.stringify(await native.api(req,path,key,u,base.origin)))}
+     catch(err){
+       const known=err instanceof InputError
+       res.statusCode=known?err.status:500
+       return res.end(JSON.stringify({error:known?err.message:'Native operation unavailable'}))
+     }
+   }
+   if(!cloudEnabled)notFound(!path.startsWith('/rewards/')&&!cloudPages.includes(path.split('/')[1]))
    if(path.startsWith('/api/metrics/')){
      res.setHeader('Content-Type','application/json; charset=utf-8')
      try{
@@ -572,6 +604,7 @@ const service=http.createServer(async(req,res)=>{
    if(req.method==='POST'){
      permitted(req.headers.origin===base.origin&&/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))
      const p=await body(req)
+     if(!cloudEnabled)notFound(!cloudActions.includes(p.do)&&!(p.do==='config'&&p.group==='prices'))
      if(path==='/login'||path==='/signup'){
        const name=userName(p.name)
        limit('global',100,60000)
@@ -635,7 +668,7 @@ const service=http.createServer(async(req,res)=>{
    check(req.method==='GET','Method unavailable.',405)
    res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy').replace("script-src 'none'","script-src 'self'"))
    if(path==='/guide'||path.startsWith('/guide/')){
-     notFound(/^\/guide(?:\/(?:[1-9]|1[0-8]))?\/?$/.test(path))
+     notFound(/^\/guide(?:\/(?:[1-9]|1[0-9]|20))?\/?$/.test(path))
      return res.end(showGuide(path.replace(/\/$/,''),url))
    }
    if(path.startsWith('/legal/')){
@@ -646,7 +679,8 @@ const service=http.createServer(async(req,res)=>{
    }
    if(!u?.active)return res.end(signIn(c,path==='/signup'&&c.signup))
    if(['/login','/signup'].includes(path))return redirect('/')
-   const html=render({monitor,wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
+   if(!cloudEnabled&&path==='/')return redirect('/servers')
+   const html=render({native,monitor,wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
    if(session.flash)run('UPDATE sessions SET flash=NULL WHERE key=?',key)
    res.end(html)
  }catch(err){

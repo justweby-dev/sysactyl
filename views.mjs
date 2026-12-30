@@ -1,3 +1,4 @@
+import {nativeTabs,runtimeTypes} from './native.mjs'
 import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
@@ -29,7 +30,7 @@ const date=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC'
 const many=(list,fn,blank='Nothing here yet.')=>list.map(fn).join('')||empty(blank)
 const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><strong>${esc(value)}</strong></section>`
 const badge=s=>`<em>${esc(s)}</em>`
-const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><script defer src="/motion.js?v=5"></script><script defer src="/graphs.js?v=5"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
+const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=6"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
 function signIn(c,create){
  const title=create?'Create account':'Sign in'
@@ -59,6 +60,7 @@ function showGuide(path,url){
 
 const publicLegal=(state,info,k)=>shell(Legal.titles[k],`<div class="sx-public">${brand}${Legal.view(state,info,k)}</div>`)
 const menu={
+ engine:['Native daemon','Servers'],templates:['Server templates','Resources'],
  resources:['Resource limits','Resources'],requests:['My requests','Queue'],usage:['Performance','Pulse'],history:['Credit history','Clock'],
  system:['Panel health','Pulse'],monitors:['Server monitoring','Servers'],connections:['Integrations','Links'],
  profile:['Deployment profile','Settings'],conversions:['Reward events','Clock'],
@@ -68,7 +70,52 @@ const menu={
 }
 const subpages={ticket:'support',new:'support',user:'users',create:'users'}
 
-function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
+
+function serverTools(tab,v,j,endpoint,own){
+ const spec=JSON.parse(j.spec)
+ const buttons=(...actions)=>up(...actions.map(([op,label,cls])=>`<button type="button" class="${cls||''}" data-operation="${op}">${label}</button>`))
+ const info=`<p data-feedback role="status" hidden></p>`
+ const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}">${info}${html}</div>`
+ if(tab==='console')return shell(`<section class="console-card">
+   <div class="native-head"><h2>Console</h2><em data-power>Connecting…</em></div>
+   ${buttons(['start','Start','primary'],['restart','Restart'],['stop','Stop'],['kill','Kill','alert'])}
+   <pre role="log" aria-live="off" data-output tabindex="0">Reading output…</pre>
+   <form data-command><label>Server input<input name="line" maxlength="512" required placeholder="Send a command to the running process" autocomplete="off"></label><button class="primary">Send</button></form>
+   <small>Output refreshes every 3 seconds. Input goes to the server process. ${spec.runtime==='node'?'The starter accepts status and stop.':''}</small></section>`+
+   box('Connection',row(endpoint,'TCP · Server #'+v.id,link('/servers/'+v.id+'/network','Network'))))
+ if(tab==='files')return shell(box('File manager',`<div class="native-head"><code data-path>/</code>${buttons(['up','Parent folder'],['mkdir','New folder'],['new','New file'],['reload','Refresh'])}</div>
+   <label>Upload a file up to 16 MiB<input type="file" data-upload></label>
+   <div data-list></div>`)+`<section data-edit hidden><h2 data-title></h2>
+   <textarea spellcheck="false" rows="18" aria-label="File contents" data-text></textarea>
+   ${buttons(['save','Save changes','primary'],['close','Close'])}</section>`)
+ if(tab==='backups')return shell(box('Local snapshots',empty('Stop the server and close SFTP before creating or restoring a snapshot. Restore replaces the current files. Keep a separate copy off this VPS.')+
+    buttons(['backup','Create snapshot','primary'],['reload','Refresh'])+`<div data-list></div><small>Three snapshots per server. Removing the deployment also removes its snapshots.</small>`))
+ if(tab==='sftp')return shell(box('Temporary SFTP',empty('Paste an Ed25519 public key. Never paste a private key. The session expires after 30 minutes. Verify the server fingerprint in your file client.')+
+   `<div data-ssh></div><form data-key><label>Public key<input name="publicKey" required placeholder="ssh-ed25519 …" maxlength="1024"></label><button class="primary">Open SFTP</button></form>`+
+   row('Host',endpoint.split(':')[0])+row('Username','player')+row('Directory','/data')+buttons(['sftpClose','Close SFTP'],['reload','Refresh'])))
+ if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days and allow metrics, start, stop and restart for this server.')+
+   (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
+   `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. Replace metrics with start, stop or restart for power actions.</small>`))
+ return shell(pair(box('Startup',row('Runtime',runtimeTypes[spec.runtime])+row('Entry file',spec.entry)+row('Container port',String(spec.inside))+
+   row('Restart policy',spec.restart?'Unless stopped':'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
+   link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+' GiB · monitored quota')+row('Address',endpoint))))
+}
+
+function queueJob(v,j,enabled){
+ const call=(op,label,extra='',style='')=>act('nativeJob',label,extra,{op,id:v.id},style)
+ const waiting=['Review','Waiting'].includes(j.phase)&&!j.spec
+ const actions=[
+    j.phase==='Review'?call('approve','Approve','','primary'):'',
+    waiting?call('decline','Decline'):'',
+    j.phase==='Failed'?call('retry','Retry deployment','','primary'):'',
+    j.phase==='Ready'?link('/servers/'+v.id+'/console','Open console','primary'):'',
+    j.spec&&['Ready','Failed','Removal failed'].includes(j.phase)?`<details><summary>Remove permanently</summary><p>This deletes the container, files and snapshots. It cannot be undone.</p>${call('remove','Delete server',input('confirm','Type DELETE '+v.id),'alert')}</details>`:''
+ ]
+ return row('Sysactyl daemon · '+j.phase,j.error||v.game)+ (enabled?up(...actions):empty('Enable the native daemon for controls.'))
+}
+
+
+function render({native,monitor,wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
  const [,p,id,part,metric]=path.split('/'),page=p||'home',active=Object.hasOwn(subpages,page)?subpages[page]:page
  const team=u.role!=='Customer',owner=u.role==='Owner',uid=u.id
  notFound(Object.hasOwn(menu,active))
@@ -78,11 +125,11 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
  else if(id&&page!=='policies'&&!(page==='nodes'&&id==='new'))notFound(/^\d+$/.test(id))
  if(!['policies','servers','nodes','ticket','user','system','monitors'].includes(page))notFound(!id)
  notFound(path.split('/').length<=5)
- if(page==='servers')notFound(!part||['metrics','players','network'].includes(part))
+ if(page==='servers')notFound(!part||['metrics','players','network',...nativeTabs].includes(part))
  if(page==='servers'||page==='monitors')notFound(!metric||part==='metrics'&&detailKeys.includes(metric))
  const {top,bottom,space}=navigation({u,c,active,path,menu,brand})
  const look=get('SELECT skin,pattern FROM preferences WHERE uid=?',uid)||{}
- const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 0.5 · ${esc(u.role)}</span></footer></main>${bottom}`,look)
+ const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 0.6 · ${esc(u.role)}</span></footer></main>${bottom}`,look)
  if(page==='policies'){
   notFound(!id||id==='profile'||Legal.valid(id))
   const state=lawState()
@@ -90,7 +137,35 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
  }
 
 
+
+ if(page==='engine'){
+   const opt=native.settings(),nodes=fleet()
+   const local=nodes.find(n=>n.id===opt.node)
+   const opts=nodes.map(n=>[n.id,n.v[0]])
+   const intro=native.enabled?`<div data-native="node" data-tool="health"><p data-feedback role="status"></p></div>`:empty('Run bash manage.sh native in your installation directory to add the local Docker service.')
+   return cab('Sysactyl daemon',up(link('/templates','Server templates'),link('/queue','Deployments'),link('/guide/19','Setup guide'))+
+     pair(box('Local VPS',intro+row('Node',local?.v[0]||'Select a node')+row('Cloud',c.cloud?'Enabled':'Off')+
+          row('Control channel','Private Unix socket')+row('Available ports',String(local?.ports.filter(a=>!a.server).length||0),link('/nodes','Manage nodes'))),
+     box('Provisioning',native.enabled&&nodes.length?act('nativeSettings','Save deployment settings',
+       select('node','This VPS',opts,opt.node)+toggle('auto','Automatically approve customer requests',!!opt.auto)+toggle('paused','Pause deployments',!!opt.paused)+
+       empty('Only select a node on this machine. Enabling automatic approval lets customers run code on this VPS.')):link('/nodes/new','Create a node'))))
+ }
+ if(page==='templates'){
+   const catalog=native.templates()
+   const folders=[...new Set(catalog.map(t=>t.nest))]
+   return cab('Server templates',up(link('/engine','Native settings'),link('/request','Create a server','primary'))+
+    folders.map(n=>box(n,catalog.filter(t=>t.nest===n).map(t=>row(t.name,`${runtimeTypes[t.runtime]} · ${t.entry} · ${t.cpu}% CPU · TCP ${t.inside}`,native.enabled?act('template',t.enabled?'Disable':'Enable','',{id:t.id},''):badge('Inactive'))).join(''))).join('')+
+    (native.enabled?box('New template',act('template','Add template',pair(input('nest','Group','Applications'),input('name','Template name'))+
+     pair(select('runtime','Runtime',Object.entries(runtimeTypes),'node'),input('entry','Entry file','index.js'))+
+     pair(num('inside','Container TCP port',3000,1024,65535),num('cpu','CPU limit (%)',100,10,6400))+
+     input('version','Paper version (only for Minecraft)','1.21.4','text','')+
+     toggle('restart','Restart after host reboot unless stopped',true)+empty('Use a .js, .py or .jar file. Paper uses server.jar and port 25565. Disabling a template keeps existing deployments intact.'))):''))
+ }
+
+
  const jobCard=v=>{
+   const local=native.job(v.id)
+   if(local)return row('Native deployment · '+local.phase,local.error||'Sysactyl daemon',link('/servers/'+v.id,'Refresh'))
    const j=wings.job(v.id)
    if(!j)return ''
    const info=owner?j.detail:j.phase==='Ready'?'Ready to connect.':!wings.binding(v.uid)?'Waiting for a verified Pterodactyl account. Contact support.':j.phase==='Review'?'An owner needs to check this installation.':'Refresh to check progress.'
@@ -147,7 +222,7 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
    notFound(!id||id==='new'||nodes.some(n=>n.id===id))
    const tab=NodeKit.pages.find(k=>k.toLowerCase()===section)
    notFound(tab)
-   return cab('',NodeKit.html({fleet:nodes,list:machines(nodes),id,tab,offset:url.searchParams.get('p'),filter:url.searchParams.get('filter')}))
+   return cab('',NodeKit.html({fleet:nodes,list:machines(nodes),id,tab,local:native.enabled&&native.settings().node===id,offset:url.searchParams.get('p'),filter:url.searchParams.get('filter')}))
  }
  const free=capacity(u)
  const stats=quotas(u,free)
@@ -157,18 +232,19 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
  const mine=()=>all('SELECT * FROM servers WHERE uid=? ORDER BY id DESC',uid)
  const current=()=>mine().filter(v=>v.state==='Ready'||v.state==='Queued')
  const yours=(list= current())=>list.length?serverTiles(list):blank('No servers yet',c.queue?'Choose a game and set your memory and storage to send your first request.':'Your host has paused new server requests.',c.queue?link('/request','Request server','primary'):link('/support','Contact support'))
- const adminStatus=()=>box('Connections',row('Game panel',c.panel||'Set your Pterodactyl address to connect game servers.',link('/hosting',c.panel?'Manage':'Connect'))+
+ const adminStatus=()=>box('Connections',row('Sysactyl daemon',native.enabled?'Native hosting enabled':'Optional VPS service',link('/engine','Manage'))+
+   ((!native.enabled||c.panel)?row('Game panel',c.panel||'Set your Pterodactyl address to connect game servers.',link('/hosting',c.panel?'Manage':'Connect'))+
    row('Wings provisioning',wings.ready()?'Automatic requests enabled':'Create a node and assign an egg to enable provisioning.',link('/automation','Provisioning'))+
-   row('Game metrics',monitor.ready()?'Client credentials configured':'Connect the read-only metrics feed.',link('/monitors','Monitoring'))+
-   row('Reward providers',[earn.adsOK()?'Lootably':'',earn.linkOK()?'Linkvertise':''].filter(Boolean).join(' · ')||'No provider keys configured',link('/campaigns','Rewards')))
- const graphView=(server,base,detail='')=>charts({base,detail,version:'server',api:'/api/metrics/servers/'+server.id,canRead:monitor.linked(server)})
+   row('Game metrics',monitor.ready()?'Client credentials configured':'Connect the read-only metrics feed.',link('/monitors','Monitoring')):'')+
+   (c.cloud?row('Reward providers',[earn.adsOK()?'Lootably':'',earn.linkOK()?'Linkvertise':''].filter(Boolean).join(' · ')||'No provider keys configured',link('/campaigns','Rewards')):''))
+ const graphView=(server,base,detail='')=>charts({base,detail,version:native.live(server.id)?'native':'server',api:'/api/metrics/servers/'+server.id,canRead:monitor.linked(server)})
  const setupGraph=s=>monitor.linked(s)?'':blank('Metrics disconnected',owner?'Configure the Client API and bind this server to see live readings.':'Your host has not connected this server’s metrics yet.',owner?link('/guide/17','Connection guide'):link('/new?server='+s.id,'Ask support'),'Pulse')
  if(page==='system'){
    return cab('Panel health',charts({base:'/system',api:'/api/metrics/panel',detail:id||''})+
      up(link('/monitors','Game server metrics'),link('/guide/17','How readings work')))
  }
  if(page==='connections')return cab('Integrations',adminStatus()+box('Provider configuration',empty('Keep API credentials on the VPS. Configuration indicators check local settings. A live reading or a completed job confirms connectivity.')+
-   up(link('/guide/14','Wings'),link('/guide/15','Paper'),link('/guide/16','Ad rewards'),link('/guide/17','Metrics'))))
+   up(link('/guide/19','Native hosting'),c.panel?link('/guide/14','Wings'):'',link('/guide/15','Paper'),c.cloud?link('/guide/16','Ad rewards'):'',link('/guide/17','Metrics'))))
  if(page==='monitors'||page==='usage'){
    const global=page==='monitors'
    if(id){
@@ -182,7 +258,7 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
      (ready.length?box('Game servers',ready.map(s=>row(s.name,(global?s.account+' · ':'')+s.game+' · '+(monitor.linked(s)?'Configured':'Not connected'),link((global?'/monitors/':'/servers/')+s.id+'/metrics','View graphs'))).join('')):
       blank('No connected game servers',global?'Ready servers will appear here once provisioned.':'Choose a server after it finishes installing to see its performance.',
        global?link('/system','View panel health','primary'):link('/servers','My servers'),'Pulse'))+
-      (global?box('Client API',row('Pterodactyl',monitor.ready()?'Configured · checks access on first reading':'Set the metrics URL and Client API key on your VPS.',link('/guide/17','Set up monitoring'))):
+      (global?native.enabled?box('Sysactyl daemon',row('Local monitoring','Native servers supply their own measurements.',link('/engine','Manage'))):box('Client API',row('Pterodactyl',monitor.ready()?'Configured · checks access on first reading':'Set the metrics URL and Client API key on your VPS.',link('/guide/17','Set up monitoring'))):
       !ready.length?charts({base:'/usage',api:'',version:'server',canRead:false}):''))
  }
  if(page==='home'){
@@ -199,12 +275,33 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
  if(page==='servers'&&!id)return cab('',hero('My servers',`${free.slots} ${free.slots===1?'slot':'slots'} available · ${free.ram} GB of memory free`,up(link('/request','Request server'),link('/usage','Performance')),'panel')+
    `<div class="section-title"><h2>Servers &amp; installations</h2><a href="/requests">Request history${pic('Arrow')}</a></div>`+
    (current().length?serverTiles(current()):blank('No servers yet','Your first server will appear here after you submit a request.',link('/resources','Check plan limits'),'Servers')))
+ if(page==='request'&&native.enabled){
+    const available=native.templates().filter(t=>t.enabled)
+    const fields=input('name','Server name')+select('template','Server template',available.map(t=>[t.id,t.nest+' · '+t.name]),available[0]?.id)+
+      pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
+      (available.some(t=>t.runtime==='paper')?'<div data-eula><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Paper only, I have read and agree to the Minecraft EULA',false)+'</div>':'')
+    const active=c.queue&&native.settings().node&&!native.settings().paused&&available.length
+    return cab('Create server',stats+formBox('Deploy to this VPS',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
+      act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Node.js and Python start with a working HTTP service. Paper downloads the chosen version. Custom JAR servers wait for your upload.')+
+      (c.panel&&wings.ready()?box('Legacy provider',act('request','Request via Wings',input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
+ }
  if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked Pterodactyl account.':'Staff review each request. Resources are reserved while you wait.'))
  if(page==='servers'){
-   const v=get('SELECT * FROM servers WHERE uid=? AND id=?',uid,+id);notFound(v)
+   const local=native.job(+id)
+   const v=get('SELECT * FROM servers WHERE id=?',+id);notFound(v&&(v.uid===uid||owner&&local))
+   const hasNative=local&&native.live(v.id)
+   if(nativeTabs.includes(part))notFound(hasNative)
+   if(part==='players')notFound(v.uid===uid)
    const root='/servers/'+v.id
-   const switcher=v.state==='Ready'?tabs([[root,'Overview'],[root+'/metrics','Performance'],[root+'/players','Players'],[root+'/network','Network']],part==='metrics'?root+'/metrics':path):''
+   const nav=[[root,'Overview'],[root+'/metrics','Performance'],[root+'/network','Network']]
+   if(v.uid===uid&&(!local||['jar','paper'].includes(JSON.parse(local.plan).runtime)))nav.push([root+'/players','Players'])
+   if(hasNative)nav.splice(1,0,...nativeTabs.map(t=>[root+'/'+t,({api:'API',sftp:'SFTP'})[t]||t[0].toUpperCase()+t.slice(1)]))
+   const switcher=v.state==='Ready'?tabs(nav,part==='metrics'?root+'/metrics':path):''
    const network=fleet().flatMap(n=>n.ports.filter(a=>a.server===id).map(a=>row(NodeKit.endpoint(a),n.v[0])))
+   if(nativeTabs.includes(part)){
+     const addr=fleet().flatMap(n=>n.ports).find(a=>a.server===id)
+     return cab(v.name,switcher+serverTools(part,v,local,addr?NodeKit.endpoint(addr):'Unassigned',v.uid===uid))
+   }
    if(part==='metrics'){
      notFound(v.state==='Ready')
      return cab(v.name,switcher+setupGraph(v)+graphView(v,root+'/metrics',metric))
@@ -222,8 +319,16 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
      const setup=`<details class="sx-setup"><summary>Live player feed · ${feed?'Manage connection':'Connect Paper'}</summary>
      <p>Download the plugin into plugins/ and the private settings into plugins/SysactylLive/. Restart Paper 1.21.4 on Java 21. Keep the settings file private. Downloading new settings revokes the old key.</p>
      ${up(link('/downloads/SysactylLive.jar','Download plugin'),act('liveRotate',feed?'Rotate & download settings':'Download settings','',{serverId:id}),feed?act('liveDisconnect','Disconnect','',{serverId:id},''):'',link('/guide/15','Instructions'))}</details>`
-     return cab(v.name+' · Players',switcher+setup+Players.html(state,{feed,serverId:v.id,consoleUrl:c.panel?c.panel+'/server/'+v.ref:'',bridge:bridge(v,c),q:url.searchParams.get('q')||'',tab:url.searchParams.get('tab')||'all'})+(feed?'<script src="/roster.js" defer></script>':''))
+     return cab(v.name+' · Players',switcher+setup+Players.html(state,{feed,serverId:v.id,consoleUrl:hasNative?root+'/console':c.panel?c.panel+'/server/'+v.ref:'',bridge:bridge(v,c),q:url.searchParams.get('q')||'',tab:url.searchParams.get('tab')||'all'})+(feed?'<script src="/roster.js" defer></script>':''))
 
+   }
+   if(local){
+     const plan=JSON.parse(local.plan)
+     return cab(v.name,switcher+box('Server details',row(v.game,v.ram+' GiB RAM · '+v.disk+' GiB storage · '+plan.cpu+'% CPU',badge(local.phase))+network.join('')+
+       (local.error?empty(local.error):'')+
+       (hasNative?up(link(root+'/console','Open console','primary'),link(root+'/files','Files'),buttons):
+        up(link(root,'Refresh'),v.uid===uid&&['Review','Waiting'].includes(local.phase)&&!local.spec?act('cancel','Cancel request','',{id},''):'',buttons)))+
+        (owner?box('Host controls',queueJob(v,local,native.enabled)):''))
    }
    if(v.state==='Ready')buttons=link(root+'/metrics','Performance')+buttons
    if(v.state==='Queued'&&!wings.locked(v.id))buttons+=act('cancel','Cancel request','',{id},'')
@@ -262,38 +367,38 @@ function render({monitor,wings,live,earn,key,lawState,directory,bridge,origin,fl
    const adminCount=(path,i,label,value)=>`<a href="${path}" class="admin-count"><span>${pic(i)}${label}</span><strong>${value}</strong></a>`
    const cards=`<div class="admin-counts">${adminCount('/users','Users','Accounts',total)}${adminCount('/nodes','Nodes','Nodes',fleet().length)}${adminCount('/monitors','Servers','Ready servers',ready)}${adminCount('/queue','Clock','Queued',waiting)}</div>`
    const events=all('SELECT a.info,a.ts,u.name FROM audit a JOIN users u ON a.uid=u.id ORDER BY a.id DESC LIMIT 4')
-   const steps=[['/policy','Workspace',c.brand],['/nodes','Node inventory',fleet().length?fleet().length+' configured':'Add your first node'],['/campaigns','Credit rewards',c.earn?.ads||c.earn?.link?'Enabled':'Providers paused'],['/policies','Hosting policies',lawState().profile?'Operator details saved':'Set your operator details']]
+   const steps=[['/policy','Workspace',c.brand],['/nodes','Node inventory',fleet().length?fleet().length+' configured':'Add your first node'],c.cloud?['/campaigns','Credit rewards',c.earn?.ads||c.earn?.link?'Enabled':'Providers paused']:['/engine','Native daemon',native.enabled?'Local VPS':'Configure hosting'],['/policies','Hosting policies',lawState().profile?'Operator details saved':'Set your operator details']]
    const tiles=steps.map(([href,label,hint])=>`<a href="${href}" class="setting-row"><div><strong>${label}</strong><small>${esc(hint)}</small></div>${pic('Arrow')}</a>`).join('')
-   return cab('',hero('Administration',c.brand+' · '+get('SELECT SUM(credits) n FROM users').n+' credits in circulation',up(link('/system','Panel health'),link('/connections','Integrations')),'admin')+cards+
+   return cab('',hero('Administration',c.brand+(c.cloud?' · '+get('SELECT SUM(credits) n FROM users').n+' credits in circulation':' · Server hosting'),up(link('/system','Panel health'),link('/connections','Integrations')),'admin')+cards+
     pair(box('Hosting setup',tiles),box('Recent activity',many(events,a=>row(a.info,a.name+' · '+date(a.ts)),'Activity will appear when you make a change.')+up(link('/audit','View audit log')))))
  }
  if(page==='users'){
    const q=url.searchParams.get('q')||''
-   return cab('Users & credits',up(link('/create','New user','primary'))+box('Customers and staff',`<form>${input('q','Find by username',q,'search','maxlength="30"')}<button>Find</button></form>`+many(all("SELECT * FROM users WHERE instr(lower(name),lower(?))>0 ORDER BY id DESC LIMIT 200",q),v=>row(v.name,`${v.role} · ${v.credits} credits${v.active?'':' · Suspended'}`,link('/user/'+v.id,'Manage')))))
+   return cab(c.cloud?'Users & credits':'Users',up(link('/create','New user','primary'))+box('Customers and staff',`<form>${input('q','Find by username',q,'search','maxlength="30"')}<button>Find</button></form>`+many(all("SELECT * FROM users WHERE instr(lower(name),lower(?))>0 ORDER BY id DESC LIMIT 200",q),v=>row(v.name,`${v.role}${c.cloud?' · '+v.credits+' credits':''}${v.active?'':' · Suspended'}`,link('/user/'+v.id,'Manage')))))
  }
  if(page==='create')return cab('New user',formBox('Account details',act('create','Create account',nameField+select('role','Role',roles.slice(0,2))+password('Password · 12 characters minimum'))))
  if(page==='user'){
    notFound(id)
    const v=get('SELECT * FROM users WHERE id=?',+id);notFound(v)
    const remote=wings.binding(v.id)
-   const mapping=box('Pterodactyl account',empty('Use the numeric ID of a verified non-admin customer on the configured panel.')+
+   const mapping=native.enabled&&!c.panel?'':box('Pterodactyl account',empty('Use the numeric ID of a verified non-admin customer on the configured panel.')+
      act('wingsUser','Link account',num('remote','Pterodactyl user ID',remote?.remote||'',1)+toggle('verified','I verified this account belongs to the customer',false),{id})+
      (remote?act('wingsUser','Remove link','',{id,remove:'yes'},''):''))
    const reset=uid===v.id?'':box('Reset password',empty('Resetting this password signs the user out on all devices.')+act('reset','Reset password',password('New password · 12 characters minimum')+password('Confirm your owner password','current','current-password'),{id},''))
-   return cab(v.name,pair(box(v.credits+' credits',act('adjust','Apply adjustment',select('kind','Action',['Add','Set','Deduct'])+num('amount','Credits')+input('reason','Reason visible to the customer'),{id,before:v.credits})),box('Limits & access',act('manage','Save account',num('slots','Server slots',v.slots)+pair(num('ram','Memory (GB)',v.ram),num('disk','Disk (GB)',v.disk))+(uid===v.id?'':select('role','Role',roles.slice(0,2),v.role)+toggle('active','Allow access',v.active)),{id},'')))+box('Transaction history',records(v.id))+mapping+reset)
+   return cab(v.name,pair(c.cloud?box(v.credits+' credits',act('adjust','Apply adjustment',select('kind','Action',['Add','Set','Deduct'])+num('amount','Credits')+input('reason','Reason visible to the customer'),{id,before:v.credits})):'',box('Limits & access',act('manage','Save account',num('slots','Server slots',v.slots)+pair(num('ram','Memory (GB)',v.ram),num('disk','Disk (GB)',v.disk))+(uid===v.id?'':select('role','Role',roles.slice(0,2),v.role)+toggle('active','Allow access',v.active)),{id},'')))+(c.cloud?box('Transaction history',records(v.id)):'')+mapping+reset)
  }
  if(page==='transactions')return cab('Transactions',box('Recent credits and purchases',records()))
  if(page==='vouchers')return cab('Vouchers',pair(box('New code',act('code','Create voucher',input('code','Code')+num('amount','Credits',100,1)+pair(num('count','Total claims',10,1),num('days','Days valid',30,1,365)))),box('Issued codes',many(all('SELECT * FROM codes ORDER BY rowid DESC LIMIT 100'),v=>row(v.code+' · '+v.amount+' credits',v.remaining+' left · expires '+date(v.expires),v.remaining?act('disable','Disable','',{code:v.code},''):'')))))
  if(page==='audit')return cab('Audit log',box('Recent changes',many(all('SELECT a.*,u.name FROM audit a JOIN users u ON u.id=a.uid ORDER BY a.id DESC LIMIT 150'),v=>row(v.info,v.name+' · '+date(v.ts)))))
  if(page==='queue'){
    const list=all("SELECT s.*,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE state IN ('Queued','Ready') ORDER BY state,s.id")
-   return cab('Server queue',up(link('/automation','Provisioning'))+empty('Manual links require a server already set up on Pterodactyl. Retiring a link does not delete the remote server.')+many(list,v=>box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,`${v.ram} GB memory · ${v.disk} GB storage`,badge(v.state))+jobCard(v)+(v.state==='Queued'?wings.locked(v.id)?'':up(act('fulfill','Link server',input('ref','Pterodactyl short ID'),{id:v.id,state:'Ready'}),act('fulfill','Decline','',{id:v.id,state:'Declined'},'')):act('fulfill','Retire link '+v.ref,wings.job(v.id)?input('confirm','After removing the external server, type '+v.ref):'',{id:v.id,state:'Retired'},''))),'No active requests.'))
+   return cab('Server queue',up(native.enabled?link('/engine','Native settings'):link('/automation','Provisioning'))+many(list,v=>native.job(v.id)?box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,v.ram+' GiB RAM · '+v.disk+' GiB storage')+queueJob(v,native.job(v.id),native.enabled)):box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,`${v.ram} GB memory · ${v.disk} GB storage`,badge(v.state))+jobCard(v)+(v.state==='Queued'?wings.locked(v.id)?'':up(act('fulfill','Link server',input('ref','Pterodactyl short ID'),{id:v.id,state:'Ready'}),act('fulfill','Decline','',{id:v.id,state:'Declined'},'')):act('fulfill','Retire link '+v.ref,wings.job(v.id)?input('confirm','After removing the external server, type '+v.ref):'',{id:v.id,state:'Retired'},''))),'No active requests.'))
  }
  const settings={
    policy:input('brand','Hosting name',c.brand)+input('message','Announcement',c.message,'text','maxlength="300"')+toggle('signup','Allow public sign-ups',c.signup),
    prices:toggle('store','Open store',c.store)+num('starting','Welcome credits',c.starting)+num('daily','Daily reward',c.daily)+Object.entries(items).map(([k,[name]])=>num(k,name+' price in credits',c[k])).join(''),
    desk:toggle('tickets','Accept tickets',c.tickets)+toggle('reopen','Allow customers to reopen',c.reopen)+num('ticketLimit','Open tickets per user',c.ticketLimit,1,100),
-   hosting:toggle('queue','Accept new server requests',c.queue)+input('panel','Pterodactyl URL',c.panel,'url','placeholder="https://panel.example.com"')+input('uptime','Uptime label',c.uptime)+empty('Set actual hours on your host. The values below apply to new accounts.')+num('freeSlots','Server slots',c.freeSlots)+pair(num('freeRam','Memory (GB)',c.freeRam),num('freeDisk','Disk (GB)',c.freeDisk))
+   hosting:toggle('queue','Accept new server requests',c.queue)+input('panel','Legacy Pterodactyl URL (optional)',c.panel,'url','placeholder="https://panel.example.com"')+input('uptime','Uptime label',c.uptime)+empty('Set actual hours on your host. The values below apply to new accounts.')+num('freeSlots','Server slots',c.freeSlots)+pair(num('freeRam','Memory (GB)',c.freeRam),num('freeDisk','Disk (GB)',c.freeDisk))
  }
  notFound(Object.hasOwn(settings,page))
  return cab(menu[page][0],formBox('Configuration',act('config','Save changes',settings[page],{group:page})))

@@ -162,7 +162,7 @@
     })
     new ResizeObserver(redraw).observe(plot)
   }
-  const period=root.dataset.metrics.endsWith('/panel')?3000:20000
+  const period=Number(root.dataset.interval)||(root.dataset.metrics.endsWith('/panel')?3000:20000)
   async function poll(){
     if(recorded){payload=recorded;refresh();return}
     if(paused||document.hidden)return

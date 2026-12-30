@@ -1,0 +1,43 @@
+# Explicitly selected on fresh native installs and opt-in upgrades.
+services:
+  app:
+    environment:
+      SYSACTYL_NATIVE: "1"
+      SYSACTYL_CLOUD: ${SYSACTYL_CLOUD:-0}
+      NATIVE_HOST: ${NATIVE_HOST:-${DOMAIN}}
+      NATIVE_BIND: ${NATIVE_BIND:-0.0.0.0}
+      NATIVE_PORTS: ${NATIVE_PORTS:-25565-25574}
+      NATIVE_RAM_MB: ${NATIVE_RAM_MB:-2048}
+      NATIVE_DISK_MB: ${NATIVE_DISK_MB:-10240}
+    volumes:
+      - native_control:/run/sysactyl:ro
+    depends_on:
+      daemon:
+        condition: service_healthy
+  daemon:
+    image: sysactyl-native:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: native/Dockerfile
+    restart: unless-stopped
+    network_mode: none
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    volumes:
+      - native_control:/run/sysactyl
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "test -S /run/sysactyl/control.sock && docker version >/dev/null"]
+      interval: 10s
+      start_period: 5s
+      timeout: 5s
+      retries: 5
+volumes:
+  native_control:

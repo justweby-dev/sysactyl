@@ -4,11 +4,11 @@ set -euo pipefail
 repo=https://github.com/justweby-dev/sysactyl.git
 fail(){ printf 'Sysactyl · %s\n' "$*" >&2; exit 1; }
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[38;5;208m'; fi
-printf '\n  Sysactyl    /    Community 0.5   ·   Linux VPS\n'
+printf '\n  Sysactyl    /    Community 0.6   ·   Linux VPS\n'
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[0m'; fi
 printf '  Source      %s\n\n' "$repo"
 case "${1:-}" in
-  --help|-h) printf 'Usage: bash get.sh [your.hostname] [--proxy] [--check]\nRun without arguments for guided setup. Run inside an existing checkout for the maintenance menu.\n'; exit 0 ;;
+  --help|-h) printf 'Usage: bash get.sh [your.hostname] [--cloud] [--proxy] [--check]\nRun without arguments for guided setup. Run inside an existing checkout for the maintenance menu.\n'; exit 0 ;;
 esac
 [[ $(uname -s) == Linux ]] || fail 'Open SSH to the Linux VPS first.'
 if ! command -v git >/dev/null; then
@@ -41,14 +41,23 @@ if [[ -e .env ]]; then
   exec bash ./manage.sh
 fi
 if (( $# == 0 )); then
-  printf '  1   Fresh VPS · automatic HTTPS with Caddy\n  2   Existing Nginx or Caddy · local port 3030\n  3   Validate files and hostname only\n  0   Exit\n\n  Choose [1]  '
+  printf '\n  Install Sysactyl on this VPS\n\n  1   Panel + native daemon (recommended)\n  2   Panel + native daemon + Cloud\n  3   Check this machine and domain only\n  0   Exit\n\n  Choose [1]  '
   read -r pick </dev/tty || fail 'Pass your hostname after the command.'
   case "${pick:-1}" in
     1) ;;
-    2) set -- --proxy ;;
+    2) set -- --cloud ;;
     3) set -- --check ;;
     0) exit 0 ;;
     *) fail 'Select 0, 1, 2 or 3.' ;;
   esac
+  if [[ "$pick" != 3 ]]; then
+    set -- "$@" --guided
+    if command -v ss >/dev/null && [[ -n "$(ss -H -ltn '( sport = :80 or sport = :443 )')" ]]; then
+      printf '  Ports 80 or 443 already in use. Use your existing web proxy? [y/N]  '
+      read -r answer </dev/tty
+      [[ "$answer" == [Yy] ]] || fail 'No changes made to your existing web server.'
+      set -- "$@" --proxy
+    fi
+  fi
 fi
 exec bash ./install.sh "$@"

@@ -13,3 +13,5 @@ paper/target/
 *.tar.gz
 backups/
 !.env.example
+__pycache__/
+*.pyc

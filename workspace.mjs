@@ -1,3 +1,4 @@
+import {cloudPages} from './native.mjs'
 import {icons} from './icons.mjs'
 import {NodeKit} from './nodekit.mjs'
 const esc=s=>String(s??'').replace(/[&"<>']/g,k=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;',"'":'&#39;'}[k]))
@@ -22,29 +23,30 @@ const glyph={
 }
 const pic=name=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${glyph[name]||icons.Overview}"/></svg>`
 const cloud=[['Workspace',['home','resources','servers','requests']],['Billing',['wallet','earn','store','cart','orders','history']],['My account',['support','account','appearance']]]
-const panel=[['Game hosting',['servers','request','requests','usage']],['Account',['resources','support','appearance']]]
-const admin=[['Overview',['manage','system','monitors','connections']],['Infrastructure',['nodes','queue','automation','profile','hosting']],['Community',['users','transactions','vouchers','prices','campaigns','conversions']],['Administration',['policy','policies','inbox','desk','audit']]]
+const panel=[['Game hosting',['servers','request','requests','usage']],['Account',['resources','support','account','appearance']]]
+const admin=[['Overview',['manage','system','monitors','connections']],['Infrastructure',['nodes','queue','engine','templates','automation','profile','hosting']],['Community',['users','transactions','vouchers','prices','campaigns','conversions']],['Administration',['policy','policies','inbox','desk','audit']]]
 const adminPages=admin.flatMap(v=>v[1]).filter(k=>k!=='inbox')
 function navigation({u,c,active,path,menu,brand}){
  const owner=u.role==='Owner',staff=u.role==='Staff',isAdmin=adminPages.includes(active)||active==='inbox'&&owner
- const space=isAdmin?'Admin':['request','servers','requests','usage'].includes(path.split('/')[1])?'Servers':'Cloud'
- const zones=[['Cloud','/','Cloud'],['Servers','/servers','Servers'],...(owner?[['Admin','/manage','Admin']]:[])]
+ const space=isAdmin?'Admin':!c.cloud?'Servers':['request','servers','requests','usage'].includes(path.split('/')[1])?'Servers':'Cloud'
+ const zones=[...(c.cloud?[['Cloud','/','Cloud']]:[]),['Servers','/servers','Servers'],...(owner?[['Admin','/manage','Admin']]:[])]
  const tabs=`<div class="sx-zones">${zones.map(([name,href,i])=>`<a ${name===space?'aria-current="page"':''} href="${href}">${pic(i)}${name}</a>`).join('')}</div>`
- const sections=space==='Admin'?admin:space==='Servers'?panel:cloud
+ const visible=k=>(c.cloud||(!cloudPages.includes(k)&&k!=='home'))&&(!c.native||c.panel||!['profile','automation'].includes(k))
+ const sections=(space==='Admin'?admin:space==='Servers'?panel:cloud).map(([t,keys])=>[t,keys.filter(visible)]).filter(a=>a[1].length)
  const link=(k,title)=>{
   const [label,art]=menu[k]
   const selected=active===k&&!(k==='servers'&&path==='/request')
-  return `<a ${selected?'aria-current="page"':''} href="${k==='home'?'/':'/'+k}">${k==='appearance'?NodeKit.ic('paint'):pic(art)}<span>${esc(title||label)}</span></a>`
+  return `<a ${selected?'aria-current="page"':''} href="${k==='home'?'/':'/'+k}">${k==='appearance'?NodeKit.ic('paint'):pic(art)}<span>${esc(title||(!c.cloud&&k==='users'?'Users':label))}</span></a>`
  }
  const menuBody=sections.map(([t,keys])=>`<small>${t}</small>${keys.map(k=>link(k)).join('')}`).join('')
  const more=`<small>Help</small><a href="/guide">${pic('Book')}Guide</a>`
  const sidebar=menuBody+(staff?link('inbox'):'')+more
  const search=`<button type="button" class="quick-find js" aria-label="Find a page" data-find>${pic('Search')}<span>Find a page</span><kbd>Ctrl K</kbd></button>`
- const available=[...new Set([...cloud,...panel,...(owner?admin:[])].flatMap(row=>row[1]).concat(staff?['inbox']:[]))]
+ const available=[...new Set([...cloud,...panel,...(owner?admin:[])].flatMap(row=>row[1]).concat(staff?['inbox']:[]).filter(visible))]
  const dialog=`<dialog class="sx-find" aria-label="Find a page"><div>${pic('Search')}<input placeholder="Search pages" aria-label="Search pages" type="search" autocomplete="off"><button type="button" aria-label="Close search" data-close>${pic('Close')}</button></div><nav>${available.map(k=>link(k)).join('')}</nav><p hidden>No matching pages.</p></dialog>`
  const top=`<aside>${brand}<nav>${sidebar}</nav><a class="who" href="/account"><b>${esc(u.name[0].toUpperCase())}</b><div><strong>${esc(u.name)}</strong><small>${esc(u.role)}</small></div>${pic('Arrow')}</a></aside>
- <header><details><summary aria-label="Navigation">${pic('Menu')}</summary><nav>${tabs}${sidebar}</nav></details>${brand}${tabs}<div class="actions">${search}<a class="wallet-pill" href="/wallet">${pic('Wallet')}${u.credits} cr</a><a href="/account" class="who-mini" aria-label="Account">${esc(u.name[0].toUpperCase())}</a></div></header>${dialog}`
- const dock=space==='Admin'?[['home','Cloud'],['manage','Admin'],['system','Health'],['nodes','Nodes'],['users','Users']]:[['home','Cloud'],['servers','Servers'],['store','Store'],['wallet','Wallet'],owner?['manage','Admin']:['support','Tickets']]
+ <header><details><summary aria-label="Navigation">${pic('Menu')}</summary><nav>${tabs}${sidebar}</nav></details>${brand}${tabs}<div class="actions">${search}${c.cloud?`<a class="wallet-pill" href="/wallet">${pic('Wallet')}${u.credits} cr</a>`:''}<a href="/account" class="who-mini" aria-label="Account">${esc(u.name[0].toUpperCase())}</a></div></header>${dialog}`
+ const dock=!c.cloud?(space==='Admin'?[['servers','Servers'],['manage','Admin'],['system','Health'],['nodes','Nodes'],['users','Users']]:[['servers','Servers'],['request','Create'],['usage','Stats'],['support','Tickets'],owner?['manage','Admin']:['account','Account']]):space==='Admin'?[['home','Cloud'],['manage','Admin'],['system','Health'],['nodes','Nodes'],['users','Users']]:[['home','Cloud'],['servers','Servers'],['store','Store'],['wallet','Wallet'],owner?['manage','Admin']:['support','Tickets']]
  return {top,space,bottom:`<nav class="dock">${dock.map(([k,t])=>link(k,t)).join('')}</nav>`}
 }
 const levels={slots:['Server slots','Servers'],ram:['Memory','Memory'],disk:['Storage','Disk']}
@@ -59,14 +61,14 @@ function blank(title,description,action='',kind='Servers'){
 }
 const names={cpu:['CPU','Limits'],memory:['Memory','Memory'],traffic:['Network','Network'],storage:['Storage','Disk']}
 function charts({base,api,detail='',version='panel',canRead=true}){
- const sys=version==='panel'
+ const sys=version==='panel',local=version==='native'
  const texts=sys?['CPU time used by the Sysactyl process. 100% equals one logical core.','Resident memory used by this Node.js process.','Incoming and outgoing traffic over the panel’s HTTP sockets.','Space used by the database, journal and shared memory files.']:['Container CPU usage. 100% equals one logical core.','Memory in use on the game server.','Transfer rates between two readings of the container’s network counters.','Disk space in use on this game server.']
  const subs=sys?['Process · 1 core = 100%','Resident memory','Panel HTTP traffic','SQLite files']:['1 core = 100%','Container usage','Inbound and outbound','Game files']
  const fields=Object.entries(names)
  const tabs=!canRead?'':`<div class="sx-subtabs">${[['','Overview'],...fields.map(([k,[t]])=>[k,t])].map(([k,name])=>`<a href="${base}${k?'/'+k:''}" ${detail===k?'aria-current="page"':''}>${name}</a>`).join('')}</div>`
  const buttons=`<div class="graph-tools js"><div class="intervals">${[1,5,15,60].map(n=>`<button type="button" data-span="${n}" aria-pressed="${n===5}">${n===60?'1h':n+'m'}</button>`).join('')}</div><button type="button" data-pause>Pause</button><button type="button" data-export disabled>${pic('Download')} CSV</button></div>`
- const source=sys?'Sysactyl process':'Game server'
- return `<div class="sx-observe" data-metrics="${canRead?esc(api):''}" data-detail="${detail}">
+ const source=sys?'Sysactyl process':local?'Sysactyl daemon':'Game server'
+ return `<div class="sx-observe" data-interval="${sys?3000:local?6000:20000}" data-metrics="${canRead?esc(api):''}" data-detail="${detail}">
  ${tabs}<div class="graph-heading"><div><span class="eyeline">${source}</span><div class="graph-status" role="status">${canRead?'Connecting…':'No server connected'}</div></div>${canRead?buttons:''}</div>
  <noscript>Enable JavaScript for live charts.</noscript>
  <div class="chart-grid${detail?' full':''}">${fields.map(([k,[title,symbol]],i)=>detail&&detail!==k?'':`<section class="meter metric-${k}" data-graph="${k}">
@@ -75,7 +77,7 @@ function charts({base,api,detail='',version='panel',canRead=true}){
  <div class="plot" tabindex="0" role="img" aria-label="${title} history"><canvas></canvas><div class="chart-tip" hidden></div><div class="chart-blank">${canRead?'Waiting for readings':'No readings yet'}</div></div>
  <div class="meter-caption"><span data-extent>—</span><span data-peak></span></div>
  ${detail?`<p>${texts[i]}</p>`:''}</section>`).join('')}</div>
- <div class="graph-notes"><span>${sys?'Panel service only · 3 second interval':'Pterodactyl · 20 second interval'}</span><span data-up></span></div>
+ <div class="graph-notes"><span>${sys?'Panel service only · 3 second interval':local?'Docker · 6 second interval':'Pterodactyl · 20 second interval'}</span><span data-up></span></div>
  ${detail?`<section><h2>Recent readings</h2><div class="reading-list"></div></section>`:''}</div>`
 }
 const detailKeys=Object.keys(names)

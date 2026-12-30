@@ -1,0 +1,300 @@
+import http from 'node:http'
+import {NodeKit} from './nodekit.mjs'
+
+export const runtimeTypes={node:'Node.js 24',python:'Python 3.12',paper:'Minecraft Java · Paper',jar:'Java 21 · bring your own JAR'}
+export const cloudPages=['wallet','earn','store','cart','orders','history','prices','vouchers','transactions','campaigns','conversions']
+export const cloudActions=['daily','redeem','cart','purchase','adjust','code','disable','linkStart','loadAds','earnConfig','creditReview']
+export const nativeTabs=['console','files','backups','startup','sftp','api']
+export const nativeInterval=6000
+class NodeFault extends Error{}
+
+function send(socketPath,op,server,args){
+  const payload=JSON.stringify({op,server,args})
+  return new Promise((resolve,reject)=>{
+    const r=http.request({socketPath,path:'/',method:'POST',headers:{
+      'content-type':'application/json','content-length':Buffer.byteLength(payload)
+    }},res=>{
+      const parts=[]
+      let size=0
+      res.on('data',part=>{
+        size+=part.length
+        if(size>24*1024*1024)res.destroy(Error('Limit'))
+        else parts.push(part)
+      })
+      res.on('error',reject)
+      res.on('end',()=>{
+        try{
+          const v=JSON.parse(Buffer.concat(parts).toString())
+          if(v.error)reject(new NodeFault(String(v.error).slice(0,230)))
+          else if(res.statusCode!==200)reject(Error('Daemon unavailable'))
+          else resolve(v)
+        }catch(err){reject(err)}
+      })
+    })
+    r.setTimeout(['deploy','backup','restore'].includes(op)?960000:100000,()=>r.destroy(Error('Timeout')))
+    r.on('error',reject)
+    r.end(payload)
+  })
+}
+
+export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1',socket=process.env.SYSACTYL_SOCKET||'/run/sysactyl/control.sock'}){
+
+ const {db,all,get,run,tx,token,check,int,text,byId,permitted,notFound,limit,cfg,fromSession,fleet,machines,writeNode,digest}=core
+ const rpc=(op,s=null,args={})=>{
+   if(!enabled)throw new NodeFault('Enable the native daemon first.')
+   return send(socket,op,s,args)
+ }
+ db.exec(`CREATE TABLE IF NOT EXISTS native_jobs(
+   sid INTEGER PRIMARY KEY REFERENCES servers, phase TEXT NOT NULL, plan TEXT NOT NULL,
+   node TEXT, spec TEXT, error TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL);
+   CREATE TABLE IF NOT EXISTS native_settings(id INTEGER PRIMARY KEY, node TEXT, auto INTEGER, paused INTEGER);
+   CREATE TABLE IF NOT EXISTS native_templates(id INTEGER PRIMARY KEY AUTOINCREMENT, nest TEXT, name TEXT, runtime TEXT,
+      entry TEXT, inside INTEGER, cpu INTEGER, version TEXT, restart INTEGER, enabled INTEGER);
+   CREATE TABLE IF NOT EXISTS native_tokens(sid INTEGER PRIMARY KEY REFERENCES servers, uid INTEGER, hash TEXT, expires INTEGER);`)
+ const settings=()=>get('SELECT * FROM native_settings WHERE id=1')
+ const templates=()=>all('SELECT * FROM native_templates ORDER BY id')
+ const job=id=>get('SELECT * FROM native_jobs WHERE sid=?',id)
+ const live=id=>enabled&&job(id)?.phase==='Ready'
+ const findServer=id=>get('SELECT * FROM servers WHERE id=?',id)
+ const audit=(uid,msg)=>run('INSERT INTO audit(uid,info,ts) VALUES(?,?,?)',uid,msg,Date.now())
+ const installTemplate=(...fields)=>run('INSERT INTO native_templates(nest,name,runtime,entry,inside,cpu,version,restart,enabled) VALUES(?,?,?,?,?,?,?,?,?)',...fields)
+ if(!settings())tx(()=>{
+   installTemplate('Applications','Node.js service','node','index.js',3000,100,'',1,1)
+   installTemplate('Applications','Python service','python','app.py',8000,100,'',1,1)
+   installTemplate('Minecraft','Paper 1.21.4','paper','server.jar',25565,100,'1.21.4',1,1)
+   installTemplate('Java','Custom JAR','jar','server.jar',25565,100,'',0,1)
+   run("INSERT INTO native_settings VALUES(1,'',0,0)")
+ })
+ // Upgrades never take over existing allocations.
+ if(enabled&&!settings().node&&!fleet().length&&!get("SELECT id FROM servers WHERE state IN ('Ready','Queued') LIMIT 1"))tx(()=>{
+   const id=String(run("INSERT INTO infra(body) VALUES('{}')").lastInsertRowid)
+   const alias=process.env.NATIVE_HOST||host
+   const vals=['Local VPS','Local',alias,'HTTPS','8080','2022',
+     process.env.NATIVE_RAM_MB||'2048',process.env.NATIVE_DISK_MB||'10240','0','0','/data','16','Public','Direct','Off']
+   const nodes=[]
+   NodeKit.change(nodes,[],{do:'nodeCreate',...Object.fromEntries(vals.map((x,i)=>['f'+i,x]))},id)
+   NodeKit.change(nodes,[],{do:'nodeAdd',id,alias,ip:process.env.NATIVE_BIND||'0.0.0.0',ports:process.env.NATIVE_PORTS||'25565-25574'},'')
+   writeNode(nodes[0])
+   run('UPDATE native_settings SET node=? WHERE id=1',id)
+ })
+ function setPhase(id,phase,error=''){
+   run('UPDATE native_jobs SET phase=?,error=?,updated=? WHERE sid=?',phase,error,Date.now(),id)
+ }
+ function protect(p){
+   const n=fleet().find(v=>v.id===p.id)
+   if(!n)return
+   if(p.do==='nodeDelete')check(n.id!==settings().node,'Choose a different native node before deletion.')
+   const a=n.ports.find(a=>NodeKit.key(a)===p.portKey)
+   if(p.do==='nodePort'||p.do==='nodeRelease'){
+     check(!(a?.server&&job(+a.server))&&!(p.server&&job(+p.server)),'Native allocations are managed by the deployment queue.')
+   }
+ }
+ function plan(id,eula){
+   check(enabled&&!settings().paused&&settings().node,'Native hosting is paused or needs a local node.')
+   const t=get('SELECT * FROM native_templates WHERE id=? AND enabled=1',int(id))
+   check(t,'Choose an available template.')
+   if(t.runtime==='paper')check(eula==='on','Read and accept the Minecraft EULA to run Paper.')
+   return t
+ }
+ function enqueue(sid,template,owner){
+   const s=findServer(sid)
+   check(s.ram<=512&&s.disk<=8192,'Choose up to 512 GiB of RAM and 8192 GiB of storage.')
+   check(template.runtime!=='paper'||s.ram>=2,'Paper requires at least 2 GiB of RAM on this plan.')
+   const phase=owner||settings().auto?'Waiting':'Review'
+   run('INSERT INTO native_jobs(sid,phase,plan,updated) VALUES(?,?,?,?)',sid,phase,JSON.stringify(template),Date.now())
+   return phase
+ }
+ function cancel(id){
+   const j=job(id)
+   if(!j)return
+   check(!j.spec&&['Review','Waiting'].includes(j.phase),'Deployment already started. Ask the owner to remove it.')
+   setPhase(id,'Cancelled')
+ }
+ let removal=()=>{}
+ function admin(p,user){
+   permitted(user.role==='Owner'&&enabled)
+   if(p.do==='nativeSettings'){
+     const n=fleet().find(x=>x.id===p.node)
+     check(n,'Choose a local node in Nodes first.')
+     check(n.id===settings().node||!get("SELECT 1 FROM native_jobs WHERE spec IS NOT NULL AND phase<>'Retired'"),'Active deployments are pinned to the current VPS.')
+     check(!cfg().wings?.enabled||cfg().wings.local!==n.id,'Use separate nodes for legacy deployments.')
+     run('UPDATE native_settings SET node=?,auto=?,paused=? WHERE id=1',p.node,+(p.auto==='on'),+(p.paused==='on'))
+     audit(user.id,'Updated native deployment settings')
+     return '/engine'
+   }
+   if(p.do==='template'){
+     if(p.id){
+       check(run('UPDATE native_templates SET enabled=1-enabled WHERE id=?',int(p.id)).changes,'Unknown template')
+     }else{
+       check(templates().length<100,'Template limit reached')
+       check(Object.hasOwn(runtimeTypes,p.runtime),'Unknown runtime')
+       const paper=p.runtime==='paper',ver=paper?text(p.version,4,10):''
+       if(paper)check(/^1\.21\.[0-9]{1,2}$/.test(ver),'Use a Paper 1.21.x version compatible with Java 21.')
+       const entry=paper?'server.jar':text(p.entry,1,63)
+       const ext=({node:'js',python:'py',jar:'jar',paper:'jar'})[p.runtime]
+       check(/^[a-zA-Z0-9_][\w.-]{0,58}\.[a-z]+$/.test(entry)&&entry.endsWith('.'+ext),'Use a plain .'+ext+' filename.')
+       installTemplate(text(p.nest,1,40),text(p.name,1,60),p.runtime,entry,paper?25565:int(p.inside,1024,65535),int(p.cpu,10,6400),ver,+(p.restart==='on'),1)
+     }
+     audit(user.id,'Changed native templates')
+     return '/templates'
+   }
+   const id=int(p.id),j=job(id),s=findServer(id)
+   notFound(j&&s)
+   if(p.op==='approve'){
+     check(j.phase==='Review','Already reviewed.')
+     setPhase(id,'Waiting')
+   }else if(p.op==='decline'){
+     check(['Review','Waiting'].includes(j.phase)&&!j.spec,'Remove an allocated deployment from the node first.')
+     setPhase(id,'Declined')
+     run("UPDATE servers SET state='Declined' WHERE id=?",id)
+   }else if(p.op==='retry'){
+     check(j.phase==='Failed','Only failed deployments can be retried.')
+     setPhase(id,'Waiting')
+   }else{
+     check(p.op==='remove'&&j.spec&&['Ready','Failed','Removal failed'].includes(j.phase),'Wait for the current task.')
+     check(p.confirm===`DELETE ${id}`,'Enter the exact deletion confirmation.')
+     run('DELETE FROM native_tokens WHERE sid=?',id)
+     setPhase(id,'Removing')
+     removal(s)
+   }
+   audit(user.id,'Native server #'+id+' · '+p.op)
+   return '/queue'
+ }
+
+
+ function reserve(id){
+   const s=findServer(id),j=job(id),plan=JSON.parse(j.plan)
+   check(s?.state==='Queued'&&j.phase==='Waiting','Request already processed.')
+   check(byId(s.uid)?.active,'Customer account suspended')
+   const nodes=fleet(),node=nodes.find(n=>n.id===settings().node)
+   check(node&&node.v[14]!=='On','The native node is missing or undergoing maintenance.')
+   if(j.spec){setPhase(id,'Deploying');return JSON.parse(j.spec)}
+   const used=NodeKit.usage(node,machines(nodes))
+   check(NodeKit.fits(node,used.ram+s.ram*1024,used.disk+s.disk*1024),'Waiting for RAM or storage capacity')
+   const port=node.ports.find(a=>!a.server&&!a.ip.includes(':')&&a.port>=1024&&![2022,2375,2376,3030,8080].includes(a.port)
+     &&!node.ports.some(b=>b.server&&b.port===a.port&&(a.ip==='0.0.0.0'||b.ip==='0.0.0.0')))
+   check(port,'Waiting for a free IPv4 port in Nodes')
+   const spec={key:token(16),ip:port.ip,port:port.port,ram:s.ram,disk:s.disk,
+    runtime:plan.runtime,entry:plan.entry,inside:plan.inside,cpu:plan.cpu,version:plan.version,
+    restart:!!plan.restart,eula:plan.runtime==='paper'}
+   port.server=String(id);writeNode(node)
+   run('UPDATE native_jobs SET spec=?,node=? WHERE sid=?',JSON.stringify(spec),node.id,id)
+   setPhase(id,'Deploying')
+   return spec
+ }
+ let busy=false
+ async function tick(){
+   if(!enabled||busy)return
+   busy=true
+   try{
+     const j=get(`SELECT * FROM native_jobs WHERE phase='Removing' OR
+      (phase='Waiting' AND ?=0 AND (error='' OR updated<?)) ORDER BY phase='Removing' DESC,sid LIMIT 1`,settings().paused,Date.now()-20000)
+     if(!j)return
+     const id=j.sid,removing=j.phase==='Removing'
+     let spec
+     try{spec=removing?JSON.parse(j.spec):tx(()=>reserve(id))}
+     catch(e){setPhase(id,'Waiting',e.status?e.message:'Check node capacity.');return}
+     try{
+       const result=await rpc(removing?'remove':'deploy',spec)
+       if(!(removing?result.removed:result.created))throw Error('Unconfirmed')
+       tx(()=>{
+         if(removing){
+           for(const n of fleet()){
+             const used=n.ports.filter(a=>a.server===String(id))
+             if(used.length){for(const a of used)a.server='';writeNode(n)}
+           }
+           run("UPDATE servers SET state='Retired',ref=NULL WHERE id=?",id)
+           setPhase(id,'Retired')
+         }else{
+           run("UPDATE servers SET state='Ready',ref=? WHERE id=?",'native-'+spec.key,id)
+           setPhase(id,'Ready')
+         }
+         audit(findServer(id).uid,'Daemon · server #'+id+(removing?' removed':' provisioned'))
+       })
+     }catch(e){
+       setPhase(id,removing?'Removal failed':'Failed',e instanceof NodeFault?e.message:'Daemon unavailable or timed out. Check the node and retry.')
+     }
+   }finally{busy=false}
+ }
+ function start(onRemove){
+   removal=onRemove
+   if(!enabled)return
+   run("UPDATE native_jobs SET phase='Waiting',error='' WHERE phase='Deploying'")
+   setInterval(()=>tick().catch(e=>console.error('Deployment queue',e.name)),1000).unref()
+ }
+ async function metrics(s){
+   const j=job(s.id)
+   check(j?.phase==='Ready','No active server.')
+   const r=await rpc('metrics',JSON.parse(j.spec))
+   return {status:r.status,raw:{cpu:r.cpu,ram:r.ram,disk:r.disk,rx:r.rx,tx:r.tx,uptime:r.since?Math.max(0,Date.now()-Date.parse(r.since)):0}}
+ }
+ async function command(id,line){
+   const j=job(id)
+   check(j?.phase==='Ready','No active server')
+   return rpc('command',JSON.parse(j.spec),{line})
+ }
+ const allowed=new Set(['logs','stop','start','restart','kill','command','read','list','delete','write','mkdir','rename','backups','backup','dropBackup','restore','sftp','sftpOpen','sftpClose','issue','revoke','metrics'])
+ const reads=new Set(['logs','read','list','backups','sftp','metrics'])
+ const apiOps=new Set(['metrics','start','stop','restart'])
+ let pending=0
+ async function api(req,path,key,u,origin){
+   const m=/^\/api\/native\/([1-9]\d*|node)\/([a-zA-Z]+)$/.exec(path)
+   notFound(m)
+   const op=m[2],bearer=req.headers.authorization
+   const id=m[1]==='node'?0:int(m[1])
+   const authorize=()=>{
+     if(bearer){
+       permitted(id&&apiOps.has(op)&&/^Bearer sx_[a-f0-9]{64}$/.test(bearer))
+       const account=get('SELECT uid FROM native_tokens WHERE sid=? AND hash=? AND expires>?',id,digest(bearer.slice(7)),Date.now())
+       permitted(account)
+       u=byId(account.uid)
+     }else{
+       permitted(u&&fromSession(key)?.uid===u.id&&byId(u.id)?.pass===u.pass)
+       u=byId(u.id)
+     }
+     permitted(u?.active)
+     if(!id){permitted(u.role==='Owner'&&op==='health'&&!bearer);return null}
+     const s=findServer(id)
+     notFound(s?.state==='Ready'&&live(id)&&(s.uid===u.id||u.role==='Owner'&&!bearer))
+     return s
+   }
+   const s=authorize()
+   check(req.method==='POST'&&(bearer||req.headers.origin===origin)&&/^application\/json(?:;|$)/i.test(req.headers['content-type']||''),'Use JSON POST',403)
+   notFound(id?allowed.has(op):op==='health')
+   limit('node:'+u.id,140,60000)
+   if(!reads.has(op))limit('changes:'+u.id,35,60000)
+   check(pending<10,'Node busy, retry shortly.',429)
+   pending++
+   try{
+     let size=0,chunks=[]
+     for await(const part of req){
+       size+=part.length
+       check(size<=(op==='write'?23*1024*1024:8192),'Request too large',413)
+       chunks.push(part)
+     }
+     let args
+     try{args=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{check(false,'Invalid JSON.')}
+     check(args&&Object.getPrototypeOf(args)===Object.prototype)
+     authorize()
+     if(!id)return await rpc('health')
+     if(['delete','dropBackup','restore','kill'].includes(op))check(args.confirm===op,'Confirmation required.')
+     if(!reads.has(op))audit(u.id,`Native server #${id} · ${op}`)
+     if(op==='issue'||op==='revoke'){
+       permitted(u.id===s.uid)
+       run('DELETE FROM native_tokens WHERE sid=?',id)
+       if(op==='revoke')return {}
+       const value='sx_'+token(),expires=Date.now()+30*86400000
+       run('INSERT INTO native_tokens VALUES(?,?,?,?)',id,u.id,digest(value),expires)
+       return {value,expires}
+     }
+     const result=await rpc(op,JSON.parse(job(id).spec),args)
+     authorize()
+     return result
+   }catch(e){
+     if(e.status)throw e
+     check(false,e instanceof NodeFault?e.message:'Native daemon unavailable. Verify the node and try again.',503)
+   }finally{pending--}
+ }
+ return {enabled,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
+
+}
