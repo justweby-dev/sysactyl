@@ -14,7 +14,7 @@ function setup(){
   let response=()=>Response.json(body)
   const monitor=createMonitor({
     dir:'.',cfg:()=>({panel:origin}),wings:{job:()=>null},
-    env:{PTERO_METRICS_URL:panel,PTERO_METRICS_KEY:'client',PTERO_METRICS_BINDINGS:'7=abc123de'},
+    env:{REMOTE_METRICS_URL:panel,REMOTE_METRICS_KEY:'client',REMOTE_METRICS_BINDINGS:'7=abc123de'},
     now:()=>time,clock:()=>time,
     request:async(url,options)=>{calls.push({url,options});return response()}
   })

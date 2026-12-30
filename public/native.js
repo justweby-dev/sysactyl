@@ -6,7 +6,7 @@
  const filter=()=>{
    const q=search.querySelector('input').value.trim().toLowerCase()
    const before=select.value
-   const matches=options.filter(x=>x.textContent.toLowerCase().includes(q))
+   const matches=options.filter(x=>[x.textContent,x.dataset.nest,x.dataset.method].join(' ').toLowerCase().includes(q))
    select.replaceChildren(...matches)
    if(matches.some(x=>x.value===before))select.value=before
    submit.disabled=!matches.length

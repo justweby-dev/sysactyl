@@ -14,7 +14,7 @@ Use the [installation guide](GUIDE.md) for the panel. Fresh guided installs use 
 
 Workers are optional. The panel can run workloads on its own VPS. Use a different dedicated VM for each remote node, with a routed private IPv4 network or VPN between machines. Limit TCP 9443 to the panel's private IP. Never expose Docker, the agent socket, the worker bundle or its listener to the Internet.
 
-1. On the panel, create a node, initially **Private**. Record its numeric ID. Configure RAM, storage, allocations and a direct public game alias. Leave the original local node selected under Native daemon. Use a different node for Wings.
+1. On the panel, create a node, initially **Private**. Record its numeric ID. Configure RAM, storage, allocations and a direct public game alias. Leave the original local node selected under Native daemon. Use a different node for the optional external provider.
 2. On the panel VPS, replace the example ID and private worker address. Use an authenticated SSH destination and verify its host key. Transfer the server bundle privately.
 
 ```bash
@@ -99,6 +99,6 @@ The automatic conversion covers the original single-node Compose layout with sta
 
 ## Source review and release status
 
-The native implementation was compared against the upstream [default seeders](https://github.com/pterodactyl/panel/tree/v1.15.3/database/Seeders), [allocation service](https://github.com/pterodactyl/panel/tree/v1.15.3/app/Services/Allocations), [deployment logic](https://github.com/pterodactyl/panel/tree/v1.15.3/app/Services/Deployment), [server access checks](https://github.com/pterodactyl/panel/tree/v1.15.3/app/Http/Middleware/Api/Client/Server), [backup services](https://github.com/pterodactyl/panel/tree/v1.15.3/app/Services/Backups) and [Wings runtime](https://github.com/pterodactyl/wings/tree/v1.13.6/environment/docker). Sysactyl maintains its own data model, worker protocol and fixed native profiles.
+Sysactyl uses its own data model, worker protocol and launch profiles. Release checks cover allocation reservations, access control, deployment, maintenance, suspension and snapshot recovery. Review [third-party notices](THIRD-PARTY-NOTICES.md) alongside the [egg catalog](EGGS.md).
 
 Version 1.0 remains a release candidate pending an independent security review, multi-machine and production-load testing, and recovery exercises on the intended infrastructure. Review the latest [CI run](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for the exact scope of automated testing.

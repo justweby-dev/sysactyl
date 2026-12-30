@@ -24,8 +24,7 @@ native/*.pyc
 native/*.test.py
 native/dns.py
 !native/catalog.json
-!pterodactyl-eggs.json
-!LICENSE-PTERODACTYL.md
+!THIRD-PARTY-NOTICES.md
 native/peers.py
 native/isolation.py
 native/migrate.py

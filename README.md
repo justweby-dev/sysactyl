@@ -4,9 +4,9 @@
 
 **A standalone game and application panel for Linux.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
 
-[Installation guide](GUIDE.md) · [Egg catalog](EGGS.md) · [Operations](OPERATIONS.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
+[Installation guide](GUIDE.md) · [Egg catalog](EGGS.md) · [Operations](OPERATIONS.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [External panel setup](GUIDE.md#14--automated-external-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **1.0 release candidate** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
+> **1.0 release candidate** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Native deployments run without an external control panel.
 >
 > **Protected hosting is the fresh-install default.** Each tenant receives hard storage limits, a separate snapshot filesystem and restricted networking. Owners and staff enroll an authenticator. The privileged service runs on a dedicated host. Public registration starts closed. Review the [security and launch checklist](SECURITY.md) before approving untrusted workloads.
 >
@@ -90,18 +90,18 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 | --- | --- | --- |
 | **Native** | Native game and application eggs, deployment queue, power, console, files, snapshots, temporary SFTP and scoped API | Local Docker Engine and registry access |
 | **Performance** | Owner-only process CPU, RSS, HTTP traffic and database size every 3 seconds and native container usage on demand. Detail pages and CSV | Client API access for per-game CPU, RAM, network and disk every 20 seconds while viewed |
-| **Legacy provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
+| **Legacy provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | An external Application API key, remote node, egg and linked customer |
 | **Players** | Manual roster, moderation history, bans, allowlists and reviewed commands | Paper plugin for live players, ping, TPS, world and mode. Scoped client key for console actions |
 | **Store** | Daily credits, vouchers, adjustable balances, a cart, orders, slots, RAM and disk | No cash checkout. Credits are internal units |
 | **Rewards** | Optional video and link tasks, server-side confirmation, cooldowns, daily caps and owner review | Eligible Lootably and Linkvertise publisher accounts |
 | **Support** | Customer tickets, staff inbox, private notes and activity history | Owner sets staff access and support details |
 | **Identity** | Themes, visual patterns and separate editable hosting and panel policies | Publish your own operator details and retention practices |
 
-Configure providers through the private `.env` file. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
+Configure providers through the private `.env` file. New external connections use `REMOTE_APP_*`, `REMOTE_METRICS_*` and `REMOTE_PLAYER_*`. Compose also reads previous names when the new variables are unset. For direct Node deployments, update the prefixes before switching versions. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
 
 ## Server eggs
 
-The [catalog](EGGS.md) has **64 eggs** across 16 categories. Thirteen include automatic setup and 51 use files you supply. Open Admin → Server eggs to search, inspect setup requirements, set bandwidth or export any of the 14 original Pterodactyl default egg files. Sysactyl uses its own fixed launch profiles. Several eggs need licensed server files uploaded over SFTP. See [the upstream license](LICENSE-PTERODACTYL.md).
+The [catalog](EGGS.md) has **64 eggs** across 16 categories. Thirteen include automatic setup and 51 use files you supply. Open Admin → Server eggs to search, inspect setup requirements, set bandwidth or export any profile as Sysactyl JSON. The 14 default game profiles are included. Several eggs need licensed server files uploaded over SFTP. See [third-party notices](THIRD-PARTY-NOTICES.md).
 
 ## See the graphs
 

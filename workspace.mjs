@@ -77,7 +77,7 @@ function charts({base,api,detail='',version='panel',canRead=true}){
  <div class="plot" tabindex="0" role="img" aria-label="${title} history"><canvas></canvas><div class="chart-tip" hidden></div><div class="chart-blank">${canRead?'Waiting for readings':'No readings yet'}</div></div>
  <div class="meter-caption"><span data-extent>—</span><span data-peak></span></div>
  ${detail?`<p>${texts[i]}</p>`:''}</section>`).join('')}</div>
- <div class="graph-notes"><span>${sys?'Panel service only · 3 second interval':local?'Docker · 6 second interval':'Pterodactyl · 20 second interval'}</span><span data-up></span></div>
+ <div class="graph-notes"><span>${sys?'Panel service only · 3 second interval':local?'Docker · 6 second interval':'Remote provider · 20 second interval'}</span><span data-up></span></div>
  ${detail?`<section><h2>Recent readings</h2><div class="reading-list"></div></section>`:''}</div>`
 }
 const detailKeys=Object.keys(names)

@@ -11,7 +11,7 @@ import {randomBytes} from 'node:crypto'
 test('Accounts, tickets, credits, purchases, node isolation, port safety, themes, policies and player moderation',{timeout:50000},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'sysactyl-'))
  const port=25000+Math.floor(Math.random()*20000),url=`http://127.0.0.1:${port}`
- const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,PTERO_METRICS_KEY:"",PTERO_PLAYER_KEY:"",PTERO_PLAYER_BINDINGS:"",DATA_DIR:dir,PUBLIC_URL:url,PORT:port}})
+ const proc=spawn(process.execPath,['server.mjs'],{env:{...process.env,REMOTE_METRICS_KEY:"",REMOTE_PLAYER_KEY:"",REMOTE_PLAYER_BINDINGS:"",DATA_DIR:dir,PUBLIC_URL:url,PORT:port}})
  t.after(async()=>{if(proc.exitCode===null){proc.kill();await once(proc,'exit')}rmSync(dir,{recursive:true,force:true})})
  let log=''
  proc.stderr.pipe(process.stderr)
@@ -228,11 +228,11 @@ test('Client API sends only the reviewed command once for the bound server',{tim
  const stub=join(dir,'stub.mjs')
  writeFileSync(stub,`import {appendFileSync} from 'node:fs'
  globalThis.fetch=async (url,opts)=>{
-   if(url!=='https://panel.example.com/api/client/servers/a1b2c3d4/command'||opts.method!=='POST'||opts.redirect!=='error'||opts.headers.Authorization!=='Bearer '+process.env.PTERO_PLAYER_KEY)throw Error('Unexpected call')
+   if(url!=='https://panel.example.com/api/client/servers/a1b2c3d4/command'||opts.method!=='POST'||opts.redirect!=='error'||opts.headers.Authorization!=='Bearer '+process.env.REMOTE_PLAYER_KEY)throw Error('Unexpected call')
    appendFileSync(process.env.DATA_DIR+'/sent.txt',JSON.parse(opts.body).command+'\\n')
    return new Response(null,{status:204})
  }`)
- const proc=spawn(process.execPath,['--import',pathToFileURL(stub).href,'server.mjs'],{env:{...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:origin,PTERO_PLAYER_URL:'https://panel.example.com',PTERO_PLAYER_KEY:key,PTERO_PLAYER_BINDINGS:'1=a1b2c3d4'}})
+ const proc=spawn(process.execPath,['--import',pathToFileURL(stub).href,'server.mjs'],{env:{...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:origin,REMOTE_PLAYER_URL:'https://panel.example.com',REMOTE_PLAYER_KEY:key,REMOTE_PLAYER_BINDINGS:'1=a1b2c3d4'}})
  t.after(async()=>{if(proc.exitCode===null){proc.kill();await once(proc,'exit')}rmSync(dir,{recursive:true,force:true})})
  proc.stderr.pipe(process.stderr)
  let log=''

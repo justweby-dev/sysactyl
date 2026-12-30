@@ -8,7 +8,7 @@ The 64 bundled profiles include 13 automatic setups and 51 upload-based profiles
 
 Each comma-separated port entry consumes another consecutive IPv4 allocation on the same IP. TCP + UDP uses both protocols on one port. Open only the required game ports at your provider. See **Network** for the actual public and container values. Protected egress restrictions can affect Steam or other services using additional ports. Test external connectivity before offering a game. Some Linux server builds require x86-64 or specific shared libraries.
 
-**Upstream** identifies each of the 14 bundled [Pterodactyl Panel v1.15.3 defaults](https://github.com/pterodactyl/panel/tree/v1.15.3/database/Seeders/eggs). The original JSON is available from its Admin detail page under the [upstream MIT license](LICENSE-PTERODACTYL.md). Sysactyl supplies its own argument arrays, image settings and upload instructions. Upstream install scripts are only in the export and never run on the host. Server files, versions and available features may differ.
+**Default** marks the 14 standard game profiles. Each detail page exports a Sysactyl JSON file describing the reviewed launch configuration and resource requirements. External shell installers are excluded. See [third-party notices](THIRD-PARTY-NOTICES.md).
 
 ## Applications
 
@@ -56,10 +56,10 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Paper 1.21.4 · Upstream | Auto | 2 / 1 | TCP | Accept the EULA in the request. Downloads a stable Paper build and checks its SHA-256 digest. |
-| Forge Minecraft · Upstream | Auto | 2 / 3 | TCP | Downloads Forge Minecraft 1.20.1 at first start. Read the Minecraft EULA. |
-| Sponge (SpongeVanilla) · Upstream | Upload | 1 / 1 | TCP | Upload server.jar for Java 8 and configure TCP 25565. |
-| Vanilla Minecraft · Upstream | Auto | 2 / 3 | TCP | Downloads Vanilla Minecraft 1.21.4 at first start. Read the Minecraft EULA. |
+| Paper 1.21.4 · Default | Auto | 2 / 1 | TCP | Accept the EULA in the request. Downloads a stable Paper build and checks its SHA-256 digest. |
+| Forge Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Forge Minecraft 1.20.1 at first start. Read the Minecraft EULA. |
+| Sponge (SpongeVanilla) · Default | Upload | 1 / 1 | TCP | Upload server.jar for Java 8 and configure TCP 25565. |
+| Vanilla Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Vanilla Minecraft 1.21.4 at first start. Read the Minecraft EULA. |
 | Purpur | Auto | 2 / 3 | TCP | Downloads Purpur 1.21.4 at first start. Read the Minecraft EULA. |
 | Fabric | Auto | 2 / 3 | TCP | Downloads Fabric 1.21.4 at first start. Read the Minecraft EULA. |
 | NeoForge | Auto | 2 / 3 | TCP | Downloads NeoForge 1.21.4 at first start. Read the Minecraft EULA. |
@@ -77,7 +77,7 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Bungeecord · Upstream | Upload | 1 / 1 | TCP | Upload bungeecord.jar for Java 21 and configure TCP 25577. |
+| Bungeecord · Default | Upload | 1 / 1 | TCP | Upload bungeecord.jar for Java 21 and configure TCP 25577. |
 | Velocity | Upload | 1 / 1 | TCP | Upload velocity.jar for Java 21 and configure TCP 25577. |
 | Waterfall | Upload | 1 / 1 | TCP | Upload waterfall.jar for Java 21 and configure TCP 25577. |
 | FlameCord | Upload | 1 / 1 | TCP | Upload flamecord.jar for Java 21 and configure TCP 25577. |
@@ -93,7 +93,7 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Rust · Upstream | Upload | 6 / 12 | UDP, UDP | Upload the Linux Rust dedicated server directory. Reserve two UDP allocations. RCON stays private. |
+| Rust · Default | Upload | 6 / 12 | UDP, UDP | Upload the Linux Rust dedicated server directory. Reserve two UDP allocations. RCON stays private. |
 
 ## Sandbox
 
@@ -114,12 +114,12 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Ark: Survival Evolved · Upstream | Upload | 6 / 30 | UDP, UDP, UDP | Upload ARK dedicated server files. Needs adjacent game ports and a query port. |
-| Counter-Strike: Global Offensive · Upstream | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder csgo, initial map de_dust2. Configure any required token privately in game files. |
-| Custom Source Engine Game · Upstream | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder custom, initial map start. Configure any required token privately in game files. |
-| Garrys Mod · Upstream | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder garrysmod, initial map gm_flatgrass. Configure any required token privately in game files. |
-| Insurgency · Upstream | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder insurgency, initial map sinjar. Configure any required token privately in game files. |
-| Team Fortress 2 · Upstream | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder tf, initial map cp_dustbowl. Configure any required token privately in game files. |
+| Ark: Survival Evolved · Default | Upload | 6 / 30 | UDP, UDP, UDP | Upload ARK dedicated server files. Needs adjacent game ports and a query port. |
+| Counter-Strike: Global Offensive · Default | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder csgo, initial map de_dust2. Configure any required token privately in game files. |
+| Custom Source Engine Game · Default | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder custom, initial map start. Configure any required token privately in game files. |
+| Garrys Mod · Default | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder garrysmod, initial map gm_flatgrass. Configure any required token privately in game files. |
+| Insurgency · Default | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder insurgency, initial map sinjar. Configure any required token privately in game files. |
+| Team Fortress 2 · Default | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder tf, initial map cp_dustbowl. Configure any required token privately in game files. |
 | Counter-Strike: Source | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder cstrike, initial map de_dust2. Configure any required token privately in game files. |
 | Day of Defeat: Source | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder dod, initial map dod_anzio. Configure any required token privately in game files. |
 | Half-Life 2 Deathmatch | Upload | 2 / 12 | TCP + UDP | Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder hl2mp, initial map dm_lockdown. Configure any required token privately in game files. |
@@ -143,8 +143,8 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Mumble Server · Upstream | Auto | 1 / 1 | TCP + UDP | Generates a server configuration. Set your access policy before sharing. |
-| Teamspeak3 Server · Upstream | Upload | 1 / 1 | UDP, TCP | Upload Linux TeamSpeak 3 files and complete the vendor license process. Needs one UDP and one TCP port. |
+| Mumble Server · Default | Auto | 1 / 1 | TCP + UDP | Generates a server configuration. Set your access policy before sharing. |
+| Teamspeak3 Server · Default | Upload | 1 / 1 | UDP, TCP | Upload Linux TeamSpeak 3 files and complete the vendor license process. Needs one UDP and one TCP port. |
 
 ## Web services
 

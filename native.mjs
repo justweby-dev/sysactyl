@@ -6,7 +6,22 @@ import {isIPv4} from 'node:net'
 import {NodeKit} from './nodekit.mjs'
 
 export const kits=JSON.parse(readFileSync(new URL('./native/catalog.json',import.meta.url),'utf8'))
-export const originals=JSON.parse(readFileSync(new URL('./pterodactyl-eggs.json',import.meta.url),'utf8')).eggs
+export const isDefaultEgg=t=>t.kit==='paper'||kits[t.kit]?.upstream===true
+
+// The portable profile never exports customer files, secrets, assignments or shell installers.
+export function exportEgg(t){
+ const kit=kits[t.kit]
+ const image=kit?.image||({node:'node:24-bookworm-slim',python:'python:3.12-slim-bookworm',paper:'eclipse-temurin:21-jre',jar:'eclipse-temurin:21-jre'})[t.runtime]
+ return {
+   format:'sysactyl.egg.v1',name:t.name,nest:t.nest,standard:isDefaultEgg(t),
+   setup:kit?(kit.auto?'automatic':'upload'):t.runtime==='jar'?'upload':'automatic',
+   runtime:t.runtime,profile:t.kit||t.runtime,image,version:t.version||null,entry:t.entry,
+   command:kit?.cmd||({node:['node','--',t.entry],python:['python3','-u',t.entry]})[t.runtime]||['java','-Xms128M','-Xmx{heap}M','-jar',t.entry,'nogui'],
+   requirements:{memoryGiB:kit?.ram||(t.runtime==='paper'?2:1),diskGiB:kit?.disk||1,acceptEula:t.runtime==='paper'||!!kit?.eula},
+   network:{port:kit?.dynamic?'allocated':t.inside,protocols:kit?.ports||['tcp'],mbps:t.mbps},
+   cpuPercent:t.cpu,restart:!!t.restart,instructions:kit?.tip||null
+ }
+}
 export const runtimeTypes={node:'Node.js 24',python:'Python 3.12',paper:'Minecraft Java · Paper',jar:'Java 21 · bring your own JAR'}
 export const cloudPages=['wallet','earn','store','cart','orders','history','prices','vouchers','transactions','campaigns','conversions']
 export const cloudActions=['daily','redeem','cart','purchase','adjust','code','disable','linkStart','loadAds','earnConfig','creditReview']
@@ -230,7 +245,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    check(byId(s.uid)?.active,'Customer account suspended')
    const nodes=fleet(),node=nodes.find(n=>n.id===(j.node||plan.placement||settings().node))
    check(node&&(plan.remote?paired(node.id):node.id===settings().node),'Deployment target unavailable. Check the worker connection.')
-   check(!cfg().wings?.enabled||cfg().wings.local!==node.id,'This node is reserved for Wings.')
+   check(!cfg().wings?.enabled||cfg().wings.local!==node.id,'This node is reserved for external deployments.')
    check(node&&node.v[14]!=='On','The native node is missing or undergoing maintenance.')
    if(!j.spec)check(node.v[12]==='Public'||byId(s.uid)?.role==='Owner','This node is private. Ask the host to move this request.')
    if(j.spec){setPhase(id,'Deploying');return JSON.parse(j.spec)}

@@ -95,7 +95,7 @@
   "rust": {
     "nest": "Rust",
     "name": "Rust",
-    "image": "ghcr.io/pterodactyl/games:rust",
+    "image": "ghcr.io/pelican-eggs/games:rust",
     "cmd": [
       "./RustDedicated",
       "-batchmode",
@@ -123,7 +123,7 @@
   "ark": {
     "nest": "Source Engine",
     "name": "Ark: Survival Evolved",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./ShooterGame/Binaries/Linux/ShooterGameServer",
       "TheIsland?listen?Port={port}?QueryPort={extra2}?RCONEnabled=False",
@@ -146,7 +146,7 @@
   "csgo": {
     "nest": "Source Engine",
     "name": "Counter-Strike: Global Offensive",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -175,7 +175,7 @@
   "source": {
     "nest": "Source Engine",
     "name": "Custom Source Engine Game",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -204,7 +204,7 @@
   "gmod": {
     "nest": "Source Engine",
     "name": "Garrys Mod",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -233,7 +233,7 @@
   "insurgency": {
     "nest": "Source Engine",
     "name": "Insurgency",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -262,7 +262,7 @@
   "tf2": {
     "nest": "Source Engine",
     "name": "Team Fortress 2",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -291,7 +291,7 @@
   "css": {
     "nest": "Source Engine",
     "name": "Counter-Strike: Source",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -319,7 +319,7 @@
   "dod": {
     "nest": "Source Engine",
     "name": "Day of Defeat: Source",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -347,7 +347,7 @@
   "hl2dm": {
     "nest": "Source Engine",
     "name": "Half-Life 2 Deathmatch",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",
@@ -375,7 +375,7 @@
   "l4d2": {
     "nest": "Source Engine",
     "name": "Left 4 Dead 2",
-    "image": "ghcr.io/pterodactyl/games:source",
+    "image": "ghcr.io/parkervcp/games:source",
     "cmd": [
       "./srcds_run",
       "-game",

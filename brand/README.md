@@ -39,7 +39,7 @@ SVG templates have live text. Open them with the named typefaces installed befor
 Lead with the action and tell people what happens next. A good button says “Create server”. A useful status says “Waiting for an available port. Your place in the queue is saved.”
 
 **Short bio**  
-Self-hosted game server management for communities. Run a credit store, handle support and connect your existing Wings nodes.
+Self-hosted game server management for communities. Run a credit store, handle support and manage game servers on your infrastructure.
 
 **Launch caption**  
 Host your own world. Sysactyl brings server requests, credits and tickets together. Start with the Linux installer and connect your game host when you’re ready.

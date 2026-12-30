@@ -38,7 +38,7 @@ SQLite archives exclude game files, Docker metadata, snapshots, TLS and configur
 
 From an existing installation take backups first and run `bash manage.sh update`. This preserves the selected storage profile. Confirm the host service was rebuilt with `bash manage.sh resume` when updating from an older installer. Use `bash manage.sh verify` to check the result. Keep the OS, Docker and runtime images patched. Updating the panel alone does not replace running customer images.
 
-0.6 native volumes do not gain hard limits through a code update. For the stock layout, follow the [offline conversion guide](OPERATIONS.md#upgrade-a-private-native-node). For a manual migration use a fresh protected VPS. Stop and export each game, deploy its matching template there, stop the new workload, transfer the verified files and test it before switching DNS. Preserve the old host until every customer, balance and server assignment has been reconciled. There is no automatic conversion of legacy server assignments. External Wings nodes enforce their own controls.
+0.6 native volumes do not gain hard limits through a code update. For the stock layout, follow the [offline conversion guide](OPERATIONS.md#upgrade-a-private-native-node). For a manual migration use a fresh protected VPS. Stop and export each game, deploy its matching template there, stop the new workload, transfer the verified files and test it before switching DNS. Preserve the old host until every customer, balance and server assignment has been reconciled. Externally managed servers retain their existing access controls and deployment records.
 
 ## Reporting a security problem
 

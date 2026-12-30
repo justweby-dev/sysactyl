@@ -92,8 +92,8 @@ function decode(body){
 // Reuse in-flight requests across tabs. Never carry metrics over to a reassigned server.
 function createMonitor({dir,cfg,wings,native,env=process.env,request=fetch,now=Date.now,clock=()=>performance.now()}){
   const app=appSampler(dir), cache=new Map()
-  const url=env.PTERO_METRICS_URL, key=env.PTERO_METRICS_KEY
-  const bindings=new Set((env.PTERO_METRICS_BINDINGS||'').split(',').map(x=>x.trim()))
+  const url=env.REMOTE_METRICS_URL, key=env.REMOTE_METRICS_KEY
+  const bindings=new Set((env.REMOTE_METRICS_BINDINGS||'').split(',').map(x=>x.trim()))
   const ready=()=>!!(key && url && cfg().panel===url && /^https:\/\/[^/?#@]+$/.test(url))
   function linked(s){
     if(s?.ref?.startsWith('native-'))return s.state==='Ready'&&native?.live(s.id)

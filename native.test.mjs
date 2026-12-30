@@ -1,6 +1,6 @@
 import test from 'node:test'
 import {totp} from './auth.mjs'
-import {kits,originals,send as nodeRequest} from './native.mjs'
+import {kits,send as nodeRequest} from './native.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {spawn,execFileSync} from 'node:child_process'
@@ -91,13 +91,21 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await o.act({do:'config',group:'policy',brand:'Test panel',signup:'on'})
  await a.send('/signup',{name:'first',password:secret})
  await b.send('/signup',{name:'second',password:secret})
- assert.equal(Object.keys(originals).length,14)
+ assert.equal(Object.values(kits).filter(k=>k.upstream).length+1,14)
  assert.match(await o.send('/templates'),/64 of 64/)
  assert.match(await o.send('/templates/3'),/Download JSON/)
- for(const [id,item] of Object.entries(originals)){
-   assert.ok(id==='paper'||kits[id]?.upstream)
-   assert.deepEqual(JSON.parse(await o.send('/downloads/egg/'+id)),item.egg)
+ const profiles=[]
+ for(let id=1;id<=64;id++){
+   const entry=JSON.parse(await o.send('/downloads/egg/'+id))
+   assert.equal(entry.format,'sysactyl.egg.v1')
+   assert.ok(entry.image&&entry.entry&&Array.isArray(entry.command)&&entry.network.protocols.length)
+   assert.ok(entry.requirements.memoryGiB>=1&&entry.requirements.diskGiB>=1)
+   profiles.push(entry)
  }
+ assert.equal(profiles.filter(t=>t.standard).length,14)
+ assert.equal(profiles.filter(t=>t.setup==='automatic').length,13)
+ assert.deepEqual(JSON.parse(await o.send('/downloads/egg/paper')),profiles[2])
+ await o.send('/downloads/egg/99999',null,404)
  await a.send('/templates/3',null,403)
  await a.send('/downloads/egg/paper',null,403)
  await a.act({...request,node:999},400)

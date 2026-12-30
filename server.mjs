@@ -1,6 +1,6 @@
 import {factors} from './auth.mjs'
 import {isIP} from 'node:net'
-import {createNative,originals,cloudActions,cloudPages} from './native.mjs'
+import {createNative,exportEgg,cloudActions,cloudPages} from './native.mjs'
 import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
 import {telemetry} from './telemetry.mjs'
@@ -142,8 +142,8 @@ const directory=id=>JSON.parse(get('SELECT body FROM player_records WHERE sid=?'
 const writeDirectory=(id,data)=>run('INSERT OR REPLACE INTO player_records VALUES(?,?)',id,JSON.stringify(data))
 // Command access is opt-in per external server and per local server assignment.
 // Only use a trusted operator-supplied URL. Never accept a destination from a player form.
-const bridge=(s,c)=>native.live(s.id)||!!(process.env.PTERO_PLAYER_KEY&&c.panel&&process.env.PTERO_PLAYER_URL===c.panel&&/^https:\/\/[^/]+$/.test(c.panel)
- &&(process.env.PTERO_PLAYER_BINDINGS||'').split(',').includes(`${s.id}=${s.ref}`))
+const bridge=(s,c)=>native.live(s.id)||!!(process.env.REMOTE_PLAYER_KEY&&c.panel&&process.env.REMOTE_PLAYER_URL===c.panel&&/^https:\/\/[^/]+$/.test(c.panel)
+ &&(process.env.REMOTE_PLAYER_BINDINGS||'').split(',').includes(`${s.id}=${s.ref}`))
 const assigned=(id,uid)=>{
  const server=get("SELECT * FROM servers WHERE id=? AND uid=? AND state='Ready'",id,uid)
  notFound(server)
@@ -171,7 +171,7 @@ async function dispatchPlayer(u,p,key){
    status='Sent to the native server. Check the console for the result.'
   }else{
   const response=await fetch(task.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{
-   'Authorization':`Bearer ${process.env.PTERO_PLAYER_KEY}`,'Content-Type':'application/json',Accept:'application/json'
+   'Authorization':`Bearer ${process.env.REMOTE_PLAYER_KEY}`,'Content-Type':'application/json',Accept:'application/json'
   },body:JSON.stringify({command:task.command})})
   if(response.status===204)status='Command accepted by the panel. Check the game console for its result.'
   else status='Unexpected response from the panel. Verify the console and the connection settings.'
@@ -209,7 +209,7 @@ function action(u,p,c,key,encoded){
    if(a==='earnConfig')earn.configure(p,c)
    if(a==='creditReview')earn.review(int(p.id))
    audit(({wingsSave:'Updated provisioning',wingsUser:'Updated account mapping',wingsRetry:'Reviewed deployment',earnConfig:'Updated reward settings',creditReview:'Released verified reward'})[a]+(p.id?' #'+String(p.id).slice(0,12):''))
-   if(a==='wingsUser')return done('/user/'+p.id,'Pterodactyl account mapping saved.')
+   if(a==='wingsUser')return done('/user/'+p.id,'Remote account mapping saved.')
    return done(a.startsWith('wings')?'/automation':'/campaigns',a.endsWith('Retry')?'Deployment review saved.':'Changes saved.')
  }
 
@@ -393,7 +393,7 @@ function action(u,p,c,key,encoded){
    }else wings.manual(id)
    let ref=null
    if(state==='Ready'){
-     check(c.panel&&/^[a-f0-9]{8}$/i.test(p.ref||''),'Set the panel URL and enter an eight-character Pterodactyl server ID.')
+     check(c.panel&&/^[a-f0-9]{8}$/i.test(p.ref||''),'Set the panel URL and enter an eight-character external server ID.')
      ref=p.ref.toLowerCase()
      check(!get("SELECT id FROM servers WHERE state='Ready' AND ref=?",ref),'That server is already assigned.')
    }
@@ -652,10 +652,10 @@ const service=http.createServer({maxHeaderSize:16384,headersTimeout:10000,reques
    if(req.method==='GET'&&path.startsWith('/downloads/egg/')){
      permitted(u?.active&&u.role==='Owner')
      const id=path.slice('/downloads/egg/'.length)
-     notFound(Object.hasOwn(originals,id))
-     const record=originals[id]
-     res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename="'+record.file+'"'})
-     return res.end(JSON.stringify(record.egg,null,2))
+     const template=native.templates().find(t=>String(t.id)===id||t.kit===id)
+     notFound(template)
+     res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename="sysactyl-egg-'+template.id+'.json"'})
+     return res.end(JSON.stringify(exportEgg(template),null,2))
    }
    if(req.method==='GET'&&path==='/downloads/SysactylLive.jar'){
      res.writeHead(200,{'Content-Type':'application/java-archive','Content-Disposition':'attachment; filename="SysactylLive.jar"'})

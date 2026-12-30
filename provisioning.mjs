@@ -1,4 +1,4 @@
-// Pterodactyl 1.x provisions through Wings. The database is the work queue.
+// Optional external panel connector. The database is the work queue.
 export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,machines,writeNode,token}){
 
 
@@ -7,7 +7,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
  CREATE TABLE IF NOT EXISTS wings_jobs(sid INTEGER PRIMARY KEY REFERENCES servers,external TEXT NOT NULL UNIQUE,
  phase TEXT NOT NULL,profile TEXT NOT NULL,remote INTEGER,port TEXT,detail TEXT NOT NULL,due INTEGER,tries INTEGER DEFAULT 0);
  CREATE INDEX IF NOT EXISTS wings_next ON wings_jobs(due);`)
- const {PTERO_APP_URL:origin,PTERO_APP_KEY:key}=process.env
+ const {REMOTE_APP_URL:origin,REMOTE_APP_KEY:key}=process.env
  const configured=()=>!!(key&&origin&&origin===cfg().panel&&/^https:\/\/[^/]+$/.test(origin))
  const job=id=>get('SELECT * FROM wings_jobs WHERE sid=?',id)
  const binding=id=>get('SELECT * FROM wings_users WHERE uid=? AND origin=?',id,origin||'')
@@ -39,7 +39,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
    check(!get("SELECT 1 FROM wings_jobs j JOIN servers s ON s.id=j.sid WHERE s.uid=? AND s.state IN ('Ready','Queued') AND j.remote IS NOT NULL",uid),'An active deployment uses this account.')
    if(p.remove==='yes')run('DELETE FROM wings_users WHERE uid=?',uid)
    else{
-    check(configured()&&p.verified==='on','Confirm this account belongs to the customer and connect Pterodactyl first.')
+    check(configured()&&p.verified==='on','Confirm this account belongs to the customer and connect the external panel first.')
     const remote=int(p.remote)
     check(!get('SELECT uid FROM wings_users WHERE uid<>? AND remote=?',uid,remote),'That account is already linked.')
     run('INSERT INTO wings_users VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET remote=excluded.remote,origin=excluded.origin',uid,remote,origin)
@@ -93,7 +93,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
     method:payload?'POST':'GET',body:payload?JSON.stringify(payload):undefined})
    if(!res.ok){
      await res.body?.cancel()
-     throw new Fault(`Pterodactyl returned HTTP ${res.status}. Check permissions, egg variables, allocation and capacity.`,res.status)
+     throw new Fault(`The external panel returned HTTP ${res.status}. Check permissions, egg variables, allocation and capacity.`,res.status)
    }
    return res.json()
  }
@@ -109,7 +109,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
  }
  async function choose(s,p){
    const user=binding(s.uid)
-   if(!user)throw new Fault('Waiting for the owner to link a Pterodactyl user.')
+   if(!user)throw new Fault('Waiting for the owner to link an external user.')
    const customer=(await api('/users/'+user.remote)).attributes
    if(customer?.id!==user.remote||customer.root_admin!==false)throw new Fault('Link a verified non-admin account.')
    const available=new Set(localCheck(s,p).ports.filter(a=>!a.server).map(endpoint))
@@ -134,10 +134,10 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
    const a=data?.attributes
    if(!a||a.external_id!==j.external||a.user!==port.user||a.node!==p.node||a.egg!==p.egg||a.allocation!==port.allocation||
       !/^[0-9a-f]{8}$/.test(a.identifier||'')||a.limits?.memory!==s.ram*1024||a.limits?.disk!==s.disk*1024)
-     return update(s.id,'Review','Remote identity, allocation or limits do not match. Inspect Pterodactyl.')
-   if(a.suspended||['install_failed','suspended','restore_failed'].includes(a.status))return update(s.id,'Review','Wings reported a failed or suspended server. Check Pterodactyl.')
+     return update(s.id,'Review','Remote identity, allocation or limits do not match. Review the remote record.')
+   if(a.suspended||['install_failed','suspended','restore_failed'].includes(a.status))return update(s.id,'Review','The remote host reported a failed or suspended server. Check the provider console.')
    if(a.status||![1,true].includes(a.container?.installed)){
-     return update(s.id,j.tries>=120?'Review':'Installing','Waiting for Wings to finish installation.',j.tries>=120?null:15000)
+     return update(s.id,j.tries>=120?'Review':'Installing','Waiting for the remote host to finish installation.',j.tries>=120?null:15000)
    }
    tx(()=>{
     if(!queued(s.id)||binding(s.uid)?.remote!==a.user||!byId(s.uid)?.active||cfg().panel!==p.origin||
@@ -146,7 +146,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
        return update(s.id,'Review','Check local account, duplicate console ID or primary allocation.')
     run("UPDATE servers SET ref=?,state='Ready' WHERE id=?",a.identifier,s.id)
     update(s.id,'Ready','Installation complete.')
-    run('INSERT INTO audit(uid,info,ts) VALUES(?,?,?)',s.uid,`Wings installation completed for server #${s.id}`,Date.now())
+    run('INSERT INTO audit(uid,info,ts) VALUES(?,?,?)',s.uid,`Remote installation completed for server #${s.id}`,Date.now())
    })
  }
  async function tick(){
@@ -170,7 +170,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
          if(!a)throw new Fault('Selected allocation is no longer free.')
          a.server=String(id)
          writeNode(n)
-         run("UPDATE wings_jobs SET remote=?,port=?,phase='Checking',detail='Creation submitted. Reconciling with Pterodactyl.',due=?,tries=0 WHERE sid=?",port.user,JSON.stringify(port),Date.now()+15000,id)
+         run("UPDATE wings_jobs SET remote=?,port=?,phase='Checking',detail='Creation submitted. Checking the remote record.',due=?,tries=0 WHERE sid=?",port.user,JSON.stringify(port),Date.now()+15000,id)
          return true
        })
        if(!claimed)return
@@ -181,7 +181,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
    }catch(e){
      const current=job(id)
      if(current?.external===j.external){
-       const why=e instanceof Fault?e.message:'Cannot confirm delivery. Check the network and Pterodactyl service.'
+       const why=e instanceof Fault?e.message:'Cannot confirm delivery. Check the network and remote service.'
        const stop=current.tries>=6||[401,403,422].includes(e.status)
        update(id,stop?'Review':current.port?'Checking':'Waiting',why,stop?null:Math.min(120000,5000*2**current.tries))
      }

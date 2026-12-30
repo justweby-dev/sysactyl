@@ -1,7 +1,10 @@
-# The MIT License (MIT)
+# Third-party notices
+
+## Default server profiles
+
+The 14 default profiles correspond to the v1.15.3 server template set. Attribution and MIT license terms for that work follow.
 
 ```
-Pterodactyl®
 Copyright © Dane Everitt <dane@daneeveritt.com> and contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

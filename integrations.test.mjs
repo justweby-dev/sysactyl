@@ -30,10 +30,10 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
    }
    if(u.hostname==='publisher.linkvertise.com'&&p==='/api/v1/anti_bypassing'&&u.searchParams.get('token')===env.LINKVERTISE_TOKEN&&options.method==='POST')
      return new Response(u.searchParams.get('hash')==='good-token-123'?'TRUE':'FALSE')
-   if(u.origin===env.PTERO_METRICS_URL&&p==='/api/client/servers/abbaface/resources'&&options.headers.Authorization==='Bearer '+env.PTERO_METRICS_KEY)
+   if(u.origin===env.REMOTE_METRICS_URL&&p==='/api/client/servers/abbaface/resources'&&options.headers.Authorization==='Bearer '+env.REMOTE_METRICS_KEY)
      return Response.json({attributes:{current_state:'running',is_suspended:false,resources:{
        uptime:50000,cpu_absolute:42.2,memory_bytes:67108864,disk_bytes:4096,network_rx_bytes:120,network_tx_bytes:25}}})
-   if(u.origin!==env.PTERO_APP_URL||options.headers.Authorization!=='Bearer '+env.PTERO_APP_KEY)throw Error('Unexpected provider')
+   if(u.origin!==env.REMOTE_APP_URL||options.headers.Authorization!=='Bearer '+env.REMOTE_APP_KEY)throw Error('Unexpected provider')
    if(p==='/api/application/users/45')return Response.json({attributes:{id:45,root_admin:false}})
    if(p==='/api/application/nodes/8/allocations')return Response.json({data:[
     {attributes:{ip:'192.0.2.11',port:25565,assigned:true,id:12}},
@@ -54,8 +54,8 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
    throw Error('Unexpected API route')
  }
  writeFileSync(stub,`import {appendFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs'\nglobalThis.fetch=${mock.toString()}`)
- const env={...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:base,PTERO_APP_URL:'https://panel.example.com',PTERO_APP_KEY:secret,
-   PTERO_METRICS_URL:'https://panel.example.com',PTERO_METRICS_KEY:'client-'+secret,PTERO_METRICS_BINDINGS:'',
+ const env={...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:base,REMOTE_APP_URL:'https://panel.example.com',REMOTE_APP_KEY:secret,
+   REMOTE_METRICS_URL:'https://panel.example.com',REMOTE_METRICS_KEY:'client-'+secret,REMOTE_METRICS_BINDINGS:'',
    LINKVERTISE_URL:'https://linkvertise.com/123/example',LINKVERTISE_TOKEN:secret,LOOTABLY_API_KEY:secret,LOOTABLY_WEBHOOK_SECRET:secret,
    LOOTABLY_PLACEMENT_ID:'abc123',SYSACTYL_TRUST_PROXY:'0'}
  const child=spawn(process.execPath,['--import',pathToFileURL(stub).href,'server.mjs'],{env})
@@ -94,7 +94,7 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
  assert.deepEqual(Buffer.from(await icon.arrayBuffer()),readFileSync('public/icon.png'))
  await o.req('/login',{name:'owner',password:log.match(/password: (\w+)/)[1]})
  await o.act('config',{group:'policy',brand:'Sysactyl',signup:'on'})
- await o.act('config',{group:'hosting',queue:'on',freeRam:4,freeSlots:1,freeDisk:16,uptime:'24/7',panel:env.PTERO_APP_URL})
+ await o.act('config',{group:'hosting',queue:'on',freeRam:4,freeSlots:1,freeDisk:16,uptime:'24/7',panel:env.REMOTE_APP_URL})
  await a.req('/signup',{name:'customer',password:randomBytes(16).toString('hex')})
  for(const path of ['/automation','/campaigns']){await a.req(path,null,403);await o.req(path)}
  await a.act('wingsUser',{id:2,remote:45,verified:'on'},403)

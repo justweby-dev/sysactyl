@@ -1,4 +1,4 @@
-import {nativeTabs,runtimeTypes,kits,originals} from './native.mjs'
+import {nativeTabs,runtimeTypes,kits,isDefaultEgg} from './native.mjs'
 import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
@@ -145,7 +145,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    const local=nodes.find(n=>n.id===opt.node)
    const opts=nodes.filter(n=>!native.paired(n.id)).map(n=>[n.id,n.v[0]])
    const intro=native.enabled?`<div data-native="node" data-tool="health"><p data-feedback role="status"></p></div>`:empty('Run bash manage.sh native in your installation directory to add the local Docker service.')
-   return cab('Sysactyl daemon',up(link('/templates','Server templates'),link('/queue','Deployments'),link('/guide/19','Setup guide'))+
+   return cab('Sysactyl daemon',up(link('/templates','Server eggs'),link('/queue','Deployments'),link('/guide/19','Setup guide'))+
      (native.guarded?box('Remote workers',many(nodes.filter(n=>n.id!==opt.node),n=>row(n.v[0],'Node #'+n.id+' · '+n.v[1],native.paired(n.id)?`<div data-native="node" data-worker="${esc(n.id)}" data-tool="health"><small data-feedback role="status"></small></div>`:link('/nodes/'+n.id+'/allocations','Allocations')),'Add another node under Nodes, then pair its private address from the VPS.')+
        empty('On the panel VPS run sudo bash manage.sh pair NODE_ID PRIVATE_IPV4. Use the private bundle to install your worker.')+link('/nodes','Manage nodes')):'')+
      pair(box('Local VPS',intro+row('Node',local?.v[0]||'Select a node')+row('Cloud',c.cloud?'Enabled':'Off')+
@@ -160,22 +160,22 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    if(id){
      const t=allEggs.find(t=>String(t.id)===id)
      notFound(t&&!part)
-     const kit=kits[t.kit],original=originals[t.kit]
+     const kit=kits[t.kit]
      return cab(t.name,up(link('/templates','All eggs'),t.enabled?link('/request?egg='+t.id,'Deploy this egg','primary'):'')+
        pair(box('Deployment',row('Nest',t.nest)+row('Setup',mode(t))+row('Runtime',kit?.image||runtimeTypes[t.runtime])+
         row('Entry',t.entry)+row('Transport',(kit?.ports||['tcp']).map(transport).join(', '))+
         row('Minimum plan',(kit?.ram||(t.runtime==='paper'?2:1))+' GiB RAM · '+(kit?.disk||1)+' GiB disk')+
-        empty(kit?.tip||'Built-in Sysactyl runtime.')),
+        empty(kit?.tip||(t.runtime==='paper'?'Requires the Minecraft EULA. The worker verifies the Paper download before first boot.':t.runtime==='jar'?'Upload your JAR before starting.':'An HTTP starter is written on first deployment.'))),
         box('Access & limits',row('Status',t.enabled?'Available':'Disabled',act('template',t.enabled?'Disable':'Enable','',{id:t.id},''))+
           (native.guarded?act('template','Save bandwidth',num('mbps','Mbps per direction on new deployments',t.mbps,1,10000),{id:t.id}):'')+
-          (original?row('Pterodactyl v1.15.3','Original egg for export. Sysactyl runs its own adapter.',link('/downloads/egg/'+t.kit,'Download JSON')):''))))
+          row('Sysactyl profile','Launch settings, ports and resource requirements.',link('/downloads/egg/'+t.id,'Download JSON')))))
    }
    const q=(url.searchParams.get('q')||'').slice(0,80)
    const catalog=allEggs.filter(t=>(t.name+' '+t.nest+' '+mode(t)).toLowerCase().includes(q.toLowerCase()))
    const folders=[...new Set(catalog.map(t=>t.nest))]
    return cab('Server eggs',up(link('/engine','Native settings'),link('/request','Create a server','primary'))+
     box('Catalog · '+catalog.length+' of '+allEggs.length,`<form>${input('q','Search by name, nest or setup',q,'search','maxlength="80"')}<button>Search eggs</button>${q?link('/templates','Clear'):''}</form>`)+
-    folders.map(n=>box(n,catalog.filter(t=>t.nest===n).map(t=>row(t.name,[mode(t),t.enabled?'Enabled':'Disabled',originals[t.kit]?'Pterodactyl default':'Sysactyl'].join(' · '),link('/templates/'+t.id,'Manage'))).join(''))).join('')+
+    folders.map(n=>box(n,catalog.filter(t=>t.nest===n).map(t=>row(t.name,[mode(t),t.enabled?'Enabled':'Disabled',isDefaultEgg(t)?'Default':'Sysactyl'].join(' · '),link('/templates/'+t.id,'Manage'))).join(''))).join('')+
     (native.enabled?box('New template',act('template','Add template',pair(input('nest','Group','Applications'),input('name','Template name'))+
      pair(select('runtime','Runtime',Object.entries(runtimeTypes),'node'),input('entry','Entry file','index.js'))+
      pair(num('inside','Container TCP port',3000,1024,65535),num('cpu','CPU limit (%)',100,10,6400))+
@@ -189,21 +189,21 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    if(local)return row('Native deployment · '+local.phase,local.error||'Sysactyl daemon',link('/servers/'+v.id,'Refresh'))
    const j=wings.job(v.id)
    if(!j)return ''
-   const info=owner?j.detail:j.phase==='Ready'?'Ready to connect.':!wings.binding(v.uid)?'Waiting for a verified Pterodactyl account. Contact support.':j.phase==='Review'?'An owner needs to check this installation.':'Refresh to check progress.'
+   const info=owner?j.detail:j.phase==='Ready'?'Ready to connect.':!wings.binding(v.uid)?'Waiting for a verified external account. Contact support.':j.phase==='Review'?'An owner needs to check this installation.':'Refresh to check progress.'
    return row('Provisioning · '+j.phase,info,link(owner?'/automation':'/servers/'+v.id,owner?'Manage':'Refresh'))
  }
  if(page==='automation'||page==='profile'){
    const opt=c.wings||{},nodes=fleet()
-   const status=box('Connection',row('Pterodactyl Application API',c.panel||'Add your panel URL under Free plan & uptime.',badge(wings.configured()?'Configured':'Needs setup'))+
-    row('Installation queue','The worker reserves matching ports, submits one creation request and checks Wings status.',badge(wings.ready()?'Enabled':'Paused'))+
+   const status=box('Connection',row('Remote Application API',c.panel||'Add your panel URL under Free plan & uptime.',badge(wings.configured()?'Configured':'Needs setup'))+
+    row('Installation queue','The worker reserves matching ports, submits one creation request and checks installation status.',badge(wings.ready()?'Enabled':'Paused'))+
     up(link('/hosting','Plan settings'),link('/nodes','Nodes'),link('/users','Link customers'),link('/guide/14','Setup guide'),wings.ready()?act('wingsSave','Pause worker','',{pause:'yes'},''):''))
    const list=all(`SELECT s.*,u.name customer FROM wings_jobs j JOIN servers s ON j.sid=s.id JOIN users u ON s.uid=u.id WHERE s.state='Queued' ORDER BY s.id`)
    const queue=box('Active deployments',many(list,s=>{
      const j=wings.job(s.id)
-     const reset=j.phase==='Review'?`<details class="sx-setup"><summary>Return to manual queue</summary>${empty('First verify no server exists with this external ID. This releases the local allocation without deleting anything on Pterodactyl.')}${act('wingsRetry','Release reservation',input('confirm','Enter '+j.external),{id:s.id,reset:'yes'},'')}</details>`:''
+     const reset=j.phase==='Review'?`<details class="sx-setup"><summary>Return to manual queue</summary>${empty('First verify no server exists with this external ID. This releases the local allocation without deleting anything on the remote host.')}${act('wingsRetry','Release reservation',input('confirm','Enter '+j.external),{id:s.id,reset:'yes'},'')}</details>`:''
      return row(`#${s.id} · ${s.name} · ${s.customer}`,`${j.phase} · ${j.detail} · ${j.external}`,act('wingsRetry',j.port?'Check remote':'Retry',j.port?'':toggle('latest','Use current profile',false),{id:s.id},''))+reset
    },'No pending automated installations.'))
-   const fields=pair(select('local','Local node',nodes.map(n=>[n.id,n.v[0]]),opt.local),num('node','Pterodactyl node ID',opt.node||'',1))+
+   const fields=pair(select('local','Local node',nodes.map(n=>[n.id,n.v[0]]),opt.local),num('node','Remote node ID',opt.node||'',1))+
     input('name','Plan name',opt.name||'Minecraft Java')+pair(num('egg','Egg ID',opt.egg||'',1),num('cpu','CPU limit (%)',opt.cpu||100,1,10000))+
     input('image','Docker image',opt.image||'','text','required placeholder="Copy from your installed egg"')+input('startup','Startup command',opt.startup||'')+
     `<label>Egg environment (JSON)<textarea name="environment" rows="6" required maxlength="12000">${esc(JSON.stringify(opt.environment||{},null,2))}</textarea></label>`+
@@ -254,8 +254,8 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  const current=()=>mine().filter(v=>v.state==='Ready'||v.state==='Queued')
  const yours=(list= current())=>list.length?serverTiles(list):blank('No servers yet',c.queue?'Choose a game and set your memory and storage to send your first request.':'Your host has paused new server requests.',c.queue?link('/request','Request server','primary'):link('/support','Contact support'))
  const adminStatus=()=>box('Connections',row('Sysactyl daemon',native.enabled?'Native hosting enabled':'Optional VPS service',link('/engine','Manage'))+
-   ((!native.enabled||c.panel)?row('Game panel',c.panel||'Set your Pterodactyl address to connect game servers.',link('/hosting',c.panel?'Manage':'Connect'))+
-   row('Wings provisioning',wings.ready()?'Automatic requests enabled':'Create a node and assign an egg to enable provisioning.',link('/automation','Provisioning'))+
+   ((!native.enabled||c.panel)?row('Game panel',c.panel||'Set your external panel URL to connect game servers.',link('/hosting',c.panel?'Manage':'Connect'))+
+   row('External provisioning',wings.ready()?'Automatic requests enabled':'Create a node and assign an egg to enable provisioning.',link('/automation','Provisioning'))+
    row('Game metrics',monitor.ready()?'Client credentials configured':'Connect the read-only metrics feed.',link('/monitors','Monitoring')):'')+
    (c.cloud?row('Reward providers',[earn.adsOK()?'Lootably':'',earn.linkOK()?'Linkvertise':''].filter(Boolean).join(' · ')||'No provider keys configured',link('/campaigns','Rewards')):''))
  const graphView=(server,base,detail='')=>charts({base,detail,version:native.live(server.id)?'native':'server',api:'/api/metrics/servers/'+server.id,canRead:monitor.linked(server)})
@@ -265,7 +265,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
      up(link('/monitors','Game server metrics'),link('/guide/17','How readings work')))
  }
  if(page==='connections')return cab('Integrations',adminStatus()+box('Provider configuration',empty('Keep API credentials on the VPS. Configuration indicators check local settings. A live reading or a completed job confirms connectivity.')+
-   up(link('/guide/19','Native hosting'),c.panel?link('/guide/14','Wings'):'',link('/guide/15','Paper'),c.cloud?link('/guide/16','Ad rewards'):'',link('/guide/17','Metrics'))))
+   up(link('/guide/19','Native hosting'),c.panel?link('/guide/14','External panel'):'',link('/guide/15','Paper'),c.cloud?link('/guide/16','Ad rewards'):'',link('/guide/17','Metrics'))))
  if(page==='monitors'||page==='usage'){
    const global=page==='monitors'
    if(id){
@@ -279,7 +279,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
      (ready.length?box('Game servers',ready.map(s=>row(s.name,(global?s.account+' · ':'')+s.game+' · '+(monitor.linked(s)?'Configured':'Not connected'),link((global?'/monitors/':'/servers/')+s.id+'/metrics','View graphs'))).join('')):
       blank('No connected game servers',global?'Ready servers will appear here once provisioned.':'Choose a server after it finishes installing to see its performance.',
        global?link('/system','View panel health','primary'):link('/servers','My servers'),'Pulse'))+
-      (global?native.enabled?box('Sysactyl daemon',row('Local monitoring','Native servers supply their own measurements.',link('/engine','Manage'))):box('Client API',row('Pterodactyl',monitor.ready()?'Configured · checks access on first reading':'Set the metrics URL and Client API key on your VPS.',link('/guide/17','Set up monitoring'))):
+      (global?native.enabled?box('Sysactyl daemon',row('Local monitoring','Native servers supply their own measurements.',link('/engine','Manage'))):box('Client API',row('External panel',monitor.ready()?'Configured · checks access on first reading':'Set the metrics URL and Client API key on your VPS.',link('/guide/17','Set up monitoring'))):
       !ready.length?charts({base:'/usage',api:'',version:'server',canRead:false}):''))
  }
  if(page==='home'){
@@ -303,16 +303,16 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
       '<label data-egg-search hidden>Find an egg<input type="search" placeholder="Search games, bots or runtimes" maxlength="80" autocomplete="off"></label><label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
         const kit=kits[t.kit]
         const method=(kit?!kit.auto:t.runtime==='jar')?'Upload files':'Auto install'
-        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name+' · '+t.nest+' · '+method)}</option>`
+        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-nest="${esc(t.nest)}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name)}</option>`
       }).join('')+'</select></label><p data-egg-summary aria-live="polite"></p>'+
       pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
       (available.some(t=>t.runtime==='paper'||kits[t.kit]?.eula)?'<div data-agreement><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Minecraft servers, I have read and agree to the Minecraft EULA',false)+'</div>':'')
     const active=c.queue&&workers.length&&native.settings().node&&!native.settings().paused&&available.length
     return cab('Create server',stats+formBox('Choose an egg and node',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
       act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Upload-based eggs stay stopped until you supply licensed server files. Multiple ports must be consecutive on the same node.')+
-      (c.panel&&wings.ready()?box('Legacy provider',act('request','Request via Wings',input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
+      (c.panel&&wings.ready()?box('Legacy provider',act('request','Request on external panel',input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
  }
- if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked Pterodactyl account.':'Staff review each request. Resources are reserved while you wait.'))
+ if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked external account.':'Staff review each request. Resources are reserved while you wait.'))
  if(page==='servers'){
    const local=native.job(+id)
    const v=get('SELECT * FROM servers WHERE id=?',+id);notFound(v&&(v.uid===uid||owner&&local))
@@ -425,8 +425,8 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    notFound(id)
    const v=get('SELECT * FROM users WHERE id=?',+id);notFound(v)
    const remote=wings.binding(v.id)
-   const mapping=native.enabled&&!c.panel?'':box('Pterodactyl account',empty('Use the numeric ID of a verified non-admin customer on the configured panel.')+
-     act('wingsUser','Link account',num('remote','Pterodactyl user ID',remote?.remote||'',1)+toggle('verified','I verified this account belongs to the customer',false),{id})+
+   const mapping=native.enabled&&!c.panel?'':box('External account',empty('Use the numeric ID of a verified non-admin customer on the configured panel.')+
+     act('wingsUser','Link account',num('remote','Remote user ID',remote?.remote||'',1)+toggle('verified','I verified this account belongs to the customer',false),{id})+
      (remote?act('wingsUser','Remove link','',{id,remove:'yes'},''):''))
    const reset=uid===v.id?'':box('Reset password',empty('Resetting this password signs the user out on all devices.')+act('reset','Reset password',password('New password · 12 characters minimum')+password('Confirm your owner password','current','current-password')+(native.guarded?toggle('clearFactor','I verified the user’s identity. Reset their authenticator too.',false):''),{id},''))
    return cab(v.name,pair(c.cloud?box(v.credits+' credits',act('adjust','Apply adjustment',select('kind','Action',['Add','Set','Deduct'])+num('amount','Credits')+input('reason','Reason visible to the customer'),{id,before:v.credits})):'',box('Limits & access',act('manage','Save account',num('slots','Server slots',v.slots)+pair(num('ram','Memory (GB)',v.ram),num('disk','Disk (GB)',v.disk))+(uid===v.id?'':select('role','Role',roles.slice(0,2),v.role)+toggle('active','Allow access',v.active)),{id},'')))+(c.cloud?box('Transaction history',records(v.id)):'')+mapping+reset)
@@ -436,13 +436,13 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(page==='audit')return cab('Audit log',box('Recent changes',many(all('SELECT a.*,u.name FROM audit a JOIN users u ON u.id=a.uid ORDER BY a.id DESC LIMIT 150'),v=>row(v.info,v.name+' · '+date(v.ts)))))
  if(page==='queue'){
    const list=all("SELECT s.*,u.name owner FROM servers s JOIN users u ON u.id=s.uid WHERE state IN ('Queued','Ready') ORDER BY state,s.id")
-   return cab('Server queue',up(native.enabled?link('/engine','Native settings'):link('/automation','Provisioning'))+many(list,v=>native.job(v.id)?box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,v.ram+' GiB RAM · '+v.disk+' GiB storage')+queueJob(v,native.job(v.id),native.enabled)):box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,`${v.ram} GB memory · ${v.disk} GB storage`,badge(v.state))+jobCard(v)+(v.state==='Queued'?wings.locked(v.id)?'':up(act('fulfill','Link server',input('ref','Pterodactyl short ID'),{id:v.id,state:'Ready'}),act('fulfill','Decline','',{id:v.id,state:'Declined'},'')):act('fulfill','Retire link '+v.ref,wings.job(v.id)?input('confirm','After removing the external server, type '+v.ref):'',{id:v.id,state:'Retired'},''))),'No active requests.'))
+   return cab('Server queue',up(native.enabled?link('/engine','Native settings'):link('/automation','Provisioning'))+many(list,v=>native.job(v.id)?box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,v.ram+' GiB RAM · '+v.disk+' GiB storage')+queueJob(v,native.job(v.id),native.enabled)):box('#'+v.id+' · '+v.name,row(v.owner+' · '+v.game,`${v.ram} GB memory · ${v.disk} GB storage`,badge(v.state))+jobCard(v)+(v.state==='Queued'?wings.locked(v.id)?'':up(act('fulfill','Link server',input('ref','Remote server ID'),{id:v.id,state:'Ready'}),act('fulfill','Decline','',{id:v.id,state:'Declined'},'')):act('fulfill','Retire link '+v.ref,wings.job(v.id)?input('confirm','After removing the external server, type '+v.ref):'',{id:v.id,state:'Retired'},''))),'No active requests.'))
  }
  const settings={
    policy:input('brand','Hosting name',c.brand)+input('message','Announcement',c.message,'text','maxlength="300"')+toggle('signup','Allow public sign-ups',c.signup),
    prices:toggle('store','Open store',c.store)+num('starting','Welcome credits',c.starting)+num('daily','Daily reward',c.daily)+Object.entries(items).map(([k,[name]])=>num(k,name+' price in credits',c[k])).join(''),
    desk:toggle('tickets','Accept tickets',c.tickets)+toggle('reopen','Allow customers to reopen',c.reopen)+num('ticketLimit','Open tickets per user',c.ticketLimit,1,100),
-   hosting:toggle('queue','Accept new server requests',c.queue)+input('panel','Legacy Pterodactyl URL (optional)',c.panel,'url','placeholder="https://panel.example.com"')+input('uptime','Uptime label',c.uptime)+empty('Set actual hours on your host. The values below apply to new accounts.')+num('freeSlots','Server slots',c.freeSlots)+pair(num('freeRam','Memory (GB)',c.freeRam),num('freeDisk','Disk (GB)',c.freeDisk))
+   hosting:toggle('queue','Accept new server requests',c.queue)+input('panel','External panel URL (optional)',c.panel,'url','placeholder="https://panel.example.com"')+input('uptime','Uptime label',c.uptime)+empty('Set actual hours on your host. The values below apply to new accounts.')+num('freeSlots','Server slots',c.freeSlots)+pair(num('freeRam','Memory (GB)',c.freeRam),num('freeDisk','Disk (GB)',c.freeDisk))
  }
  notFound(Object.hasOwn(settings,page))
  return cab(menu[page][0],formBox('Configuration',act('config','Save changes',settings[page],{group:page})))

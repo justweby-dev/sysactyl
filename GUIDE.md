@@ -110,11 +110,11 @@ Log in as the customer in a second browser profile. Claim the daily reward in Wa
 
 For native mode, use the local node and request form in chapter 19. The rest of this chapter describes optional external hosting.
 
-Under Free plan & uptime set default quotas, the queue switch, the displayed uptime description and the external Pterodactyl HTTPS origin. The uptime field describes your plan. Enforce runtime separately on the host.
+Under Free plan & uptime set default quotas, the queue switch, the displayed uptime description and the external panel’s HTTPS origin. The uptime field describes your plan. Enforce runtime separately on the host.
 
-Create a node in Nodes. Save its location, hostname, ports and capacities. Open the individual node's Allocations page. Add an IP you control and an available port or range. Example ports are 25565 and 25570-25575. This inventory does not bind ports or configure Wings. Verify the real allocation on the game host.
+Create a node in Nodes. Save its location, hostname, ports and capacities. Open the individual node's Allocations page. Add an IP you control and an available port or range. Example ports are 25565 and 25570-25575. This inventory does not bind ports or configure the remote daemon. Verify the real allocation on the game host.
 
-As the customer choose Servers and Request server. Enter the name, game, RAM and storage. For automatic deployment follow chapter 14. For a manual request open Server queue as owner. Provision the game server on Pterodactyl and grant the customer appropriate access there. Link its eight-character server ID from the console URL. Once Ready, assign its allocation under the selected node. The customer can then open their external console from Servers.
+As the customer choose Servers and Request server. Enter the name, game, RAM and storage. For automatic deployment follow chapter 14. For a manual request open Server queue as owner. Provision the game server on your external panel and grant the customer appropriate access there. Link its eight-character server ID from the console URL. Once Ready, assign its allocation under the selected node. The customer can then open their external console from Servers.
 
 ## 08 · Players and moderation
 
@@ -133,12 +133,12 @@ Use search, click Manage and review a whisper, kick, ban, pardon, allowlist chan
 
 For native Minecraft servers, reviewed commands go straight to the local process. These external API steps apply to legacy connections.
 
-Keep manual mode unless you have verified the game server is Minecraft Java. Create a dedicated Pterodactyl client credential with only the necessary server access and command permission. Never use an application admin key. On the VPS edit the private .env file with sudoedit .env. Keep DOMAIN and COMPOSE_PROFILES. Add the three settings shown below with your own values.
+Keep manual mode unless you have verified the game server is Minecraft Java. Create a dedicated external client credential with only the necessary server access and command permission. Never use an application admin key. On the VPS edit the private .env file with sudoedit .env. Keep DOMAIN and COMPOSE_PROFILES. Add the three settings shown below with your own values.
 
 ```text
-PTERO_PLAYER_URL=https://panel.example.com
-PTERO_PLAYER_BINDINGS=1=a1b2c3d4,2=b2c3d4e5
-PTERO_PLAYER_KEY=replace-with-a-restricted-client-key
+REMOTE_PLAYER_URL=https://panel.example.com
+REMOTE_PLAYER_BINDINGS=1=a1b2c3d4,2=b2c3d4e5
+REMOTE_PLAYER_KEY=replace-with-a-restricted-client-key
 ```
 
 The origin must match Free plan & uptime exactly with no final slash. Bindings pair the local numeric server ID with the external eight-character ID. List only servers you have authorized. Keep .env outside Git. Restart the app with the new environment.
@@ -215,17 +215,17 @@ Use the Caddy command only in edge mode. An unexpected hostname or rejected form
 
 If the public installer link does not work, use the GitHub installation path. When reporting an issue include the current commit, OS, installation mode, steps to reproduce and redacted logs. Exclude .env, tokens, cookies, private customer details, passwords and database files.
 
-## 14 · Automated Wings deployments
+## 14 · Automated external deployments
 
-Use an existing Pterodactyl 1.x panel with a working Wings node, a tested egg and free allocations. Sysactyl calls the panel's Application API. Your game panel installs and runs the server on Wings. Installing Sysactyl alone does not install Wings or create Pterodactyl accounts.
+This optional connector works with an existing 1.x-compatible Application API, a working remote node, a tested egg and free allocations. The provider installs and runs the game on that node. Native hosting requires no external panel or linked account.
 
 First create a dedicated Application API key for the user and allocation lookups and for reading and creating servers. Restrict the key to the Sysactyl host where possible. Keep the key on the VPS. The console connection in chapter 9 uses a separate client key. Use a test node with conservative quotas first.
 
 In the Sysactyl installation folder run sudoedit .env. Keep DOMAIN and COMPOSE_PROFILES, add these settings with your own values and save. The origin must be HTTPS with no trailing slash, API path or credentials.
 
 ```text
-PTERO_APP_URL=https://panel.example.com
-PTERO_APP_KEY=your-private-application-key
+REMOTE_APP_URL=https://panel.example.com
+REMOTE_APP_KEY=your-private-application-key
 ```
 
 ```sh
@@ -233,17 +233,17 @@ sudo chmod 600 .env
 sudo docker compose up -d --force-recreate app
 ```
 
-As owner, open Free plan & uptime. Set the same HTTPS origin, enable the queue and set safe slot, RAM and disk limits. Under Nodes add the local node with its real capacity. Add an unassigned allocation with the exact IP and port used in Pterodactyl. Do not use the allocation alias as the IP.
+As owner, open Free plan & uptime. Set the same HTTPS origin, enable the queue and set safe slot, RAM and disk limits. Under Nodes add the local node with its real capacity. Add an unassigned allocation with the exact IP and port used by your provider. Do not use the allocation alias as the IP.
 
-Open Users & credits, select a customer and verify the numeric Pterodactyl user ID belongs to that person. Link a regular account. An administrator account cannot be used as a deployment target.
+Open Users & credits, select a customer and verify the numeric remote user ID belongs to that person. Link a regular account. An administrator account cannot be used as a deployment target.
 
 Open Provisioning at /automation and select Deployment profile at /profile. Map the local node to the external node ID. Set a plan name, numeric egg ID, CPU percentage, permitted Docker image and startup command. Copy the required non-secret egg variables into the environment field as a JSON object of strings. Use {} only if the egg has no required variables. Profile values are saved in the panel database. Choose whether to start after install, enable automatic provisioning and save.
 
-Sign in as a linked customer and request the automatic plan from Servers. Choose a small trial server, then inspect Provisioning as owner. Waiting means the worker has a queued request. Checking means a reserved request needs confirmation from Pterodactyl. Installing means Wings is still working. Ready links the game console. Verify the remote owner, port and resource limits there before inviting customers.
+Sign in as a linked customer and request the automatic plan from Servers. Choose a small trial server, then inspect Provisioning as owner. Waiting means the worker has a queued request. Checking means a reserved request needs confirmation from the remote panel. Installing means the remote worker is still preparing files. Ready links the game console. Verify the remote owner, port and resource limits there before inviting customers.
 
-If a server goes to Review, open Pterodactyl and search for the external ID shown on the job. Check remote API permissions, node status, egg variables and allocation availability. Use Check remote to reconcile a reserved request. A timeout may have occurred after creation. Release a reservation only after confirming there is no remote server with that external ID. For an unsubmitted job you can retry using the current profile after correcting its settings.
+If a server goes to Review, open your remote panel and search for the external ID shown on the job. Check remote API permissions, node status, egg variables and allocation availability. Use Check remote to reconcile a reserved request. A timeout may have occurred after creation. Release a reservation only after confirming there is no remote server with that external ID. For an unsubmitted job you can retry using the current profile after correcting its settings.
 
-One automatic deployment profile is active at a time. Manual requests can use other templates. Pausing the worker pauses further checks and submissions. It does not undo a request already sent. Retire remote servers in Pterodactyl before releasing their local links. The uptime label alone does not enforce a schedule.
+One automatic deployment profile is active at a time. Manual requests can use other templates. Pausing the worker pauses further checks and submissions. It does not undo a request already sent. Retire remote servers on the remote host before releasing their local links. The uptime label alone does not enforce a schedule.
 
 ## 15 · Live Paper players
 
@@ -308,14 +308,14 @@ Check the wallet and Reward events at /conversions together. The daily cap reset
 
 Open Admin → Panel health as the owner. Allow three seconds for the first measurement and two measurements for the first network rate. No API key is required for this page. CPU is the Sysactyl process's CPU time, with one logical core at 100%. RAM is resident process memory. Network measures bytes per second received and sent on the panel's HTTP sockets. Storage totals the SQLite database, write-ahead log and shared memory files. These measurements cover the app only. The VPS can also have unrelated workloads.
 
-Native servers collect measurements directly from Docker. Open Performance on an assigned server. The following steps are only for external Pterodactyl servers. Configure the exact HTTPS address of your Pterodactyl panel under /hosting. Use an account that can view resources for the intended servers. Generate a dedicated Client API key for that account. Keep its permissions narrow and keep this key separate from the Application API and console keys.
+Native servers collect measurements directly from Docker. Open Performance on an assigned server. The following steps are only for externally managed servers. Configure the exact HTTPS address of your remote panel under /hosting. Use an account that can view resources for the intended servers. Generate a dedicated Client API key for that account. Keep its permissions narrow and keep this key separate from the Application API and console keys.
 
-On the VPS, edit the private .env file in your Sysactyl checkout. Replace the example values, omit the trailing slash and keep the file out of Git. Leave PTERO_METRICS_BINDINGS empty for servers successfully provisioned by Sysactyl with the matching game panel and customer binding. For manual links, explicitly pair each local server ID with the eight-character identifier from the connected Pterodactyl server's URL. Confirm the customer and remote server match before granting access.
+On the VPS, edit the private .env file in your Sysactyl checkout. Replace the example values, omit the trailing slash and keep the file out of Git. Leave REMOTE_METRICS_BINDINGS empty for servers successfully provisioned by Sysactyl with the matching game panel and customer binding. For manual links, explicitly pair each local server ID with the eight-character identifier from the connected game server's URL. Confirm the customer and remote server match before granting access.
 
 ```dotenv
-PTERO_METRICS_URL=https://games.example.com
-PTERO_METRICS_KEY=replace-with-a-client-key
-PTERO_METRICS_BINDINGS=1=a1b2c3d4,2=b2c3d4e5
+REMOTE_METRICS_URL=https://games.example.com
+REMOTE_METRICS_KEY=replace-with-a-client-key
+REMOTE_METRICS_BINDINGS=1=a1b2c3d4,2=b2c3d4e5
 ```
 
 Recreate the app so it reads the changes. On a direct Node installation, set the environment variables for the service and restart it.
@@ -324,7 +324,7 @@ Recreate the app so it reads the changes. On a direct Node installation, set the
 sudo docker compose up -d --force-recreate app
 ```
 
-Open /monitors as owner or open Servers → an assigned server → Performance as the customer. Game readings come from the Pterodactyl Client API. Sysactyl refreshes at most once per server every 20 seconds while a graph is open. Multiple viewers share the same sample. Confirm CPU, memory and disk against Pterodactyl. Wait for another sample and compare the network rates during a transfer. If access is denied, check the Client key and account visibility. If disconnected, verify the origin, server state, identifier and binding. Never paste a key into a ticket.
+Open /monitors as owner or open Servers → an assigned server → Performance as the customer. Game readings come from the external Client API. Sysactyl refreshes at most once per server every 20 seconds while a graph is open. Multiple viewers share the same sample. Confirm CPU, memory and disk against the provider dashboard. Wait for another sample and compare the network rates during a transfer. If access is denied, check the Client key and account visibility. If disconnected, verify the origin, server state, identifier and binding. Never paste a key into a ticket.
 
 Choose 1, 5, 15 or 60 minutes. Open any chart to inspect its latest readings. Hover, touch or use the arrow keys to read a point. Pause freezes the view. CSV exports the selected interval with UTC timestamps, percentages, bytes and bytes per second. History lasts up to an hour in memory and clears when the app restarts. Network counters need a new baseline after a reset. A gap means a measurement is missing. The service keeps up to 512 game histories and can evict an older history when full.
 
@@ -340,7 +340,7 @@ Use Find a page, Ctrl+K or Command+K to jump to an available page. On phones use
 
 ## 19 · Deploy on a standalone VPS
 
-A fresh installation runs Sysactyl Panel, the Sysactyl daemon and a private SQLite database. Docker runs the servers. Neither Pterodactyl nor Wings is required. The panel hosts workloads locally and can pair additional protected nodes over a private network. Remote records stay inactive until you pair them. See OPERATIONS.md in the repository for setup, restricted access and credential rotation. Keep sign-ups and automatic customer approval off until you trust the people who will run code on this host.
+A fresh installation runs Sysactyl Panel, the Sysactyl daemon and a private SQLite database. Docker runs the servers. Native hosting works independently. The panel hosts workloads locally and can pair additional protected nodes over a private network. Remote records stay inactive until you pair them. See OPERATIONS.md in the repository for setup, restricted access and credential rotation. Keep sign-ups and automatic customer approval off until you trust the people who will run code on this host.
 
 Connect by SSH and run the GitHub bootstrap from chapter 3 without arguments. Select 1 for just the panel and daemon or 2 to add Cloud. Enter your hostname. When DNS is missing and Python 3 is installed, you can choose to create a DNS-only A record via Cloudflare. You supply the public IPv4 address and a token for Zone Read and DNS Edit for the selected zone. The prompt hides the token. It is never saved by Sysactyl. The helper asks for confirmation and leaves existing records intact. With any other provider, add an A record pointing to the VPS. Remove stale AAAA records if the host has no working IPv6. Do not use the Cloudflare HTTP proxy for ordinary game ports.
 
@@ -352,7 +352,7 @@ Open Servers and choose Request server. Pick Node.js service with 1 GiB RAM and 
 
 Node.js 24 and Python 3.12 include small HTTP starters. Replace the entry file in Files and restart. Use the PORT environment variable. Java 21 custom JAR deployments stay stopped until you upload the JAR shown on Startup. For Paper, select the version, review the Minecraft EULA yourself and accept it only if you agree. The installer checks the Paper build digest before writing server.jar. Minecraft also needs external downloads on its first launch. Check the console for completion and use chapter 15 for the optional live player plugin. The daemon sends reviewed commands directly to native server input.
 
-Open Admin → Server eggs for 64 bundled profiles grouped by nest. Search by name, view required protocols and minimum resources, set limits and enable or disable individual entries. Download JSON exports of all 14 upstream defaults from their detail pages. Under Servers → Request server, filter by game, bot, runtime or setup method. Verify UDP as well as TCP allocations. See EGGS.md for the full list. Create or disable native templates with a fixed runtime, CPU percentage, entry file, internal TCP port and restart policy. Existing deployments keep their original settings. This release does not import third-party egg scripts or accept arbitrary Docker images. Performance reads container CPU, RAM, traffic and data volume size while viewed. Allow two readings for network rates. Stopped containers report zero CPU and RAM.
+Open Admin → Server eggs for 64 bundled profiles grouped by nest. Search by name, view required protocols and minimum resources, set limits and enable or disable individual entries. Download a Sysactyl JSON profile from any egg detail page. Under Servers → Request server, filter by game, bot, runtime or setup method. Verify UDP as well as TCP allocations. See EGGS.md for the full list. Create or disable native templates with a fixed runtime, CPU percentage, entry file, internal TCP port and restart policy. Existing deployments keep their original settings. This release does not import third-party egg scripts or accept arbitrary Docker images. Performance reads container CPU, RAM, traffic and data volume size while viewed. Allow two readings for network rates. Stopped containers report zero CPU and RAM.
 
 The Files page supports folders, text edits up to 1 MiB, uploads and downloads up to 16 MiB, rename and delete. An existing name blocks accidental upload replacement. To transfer larger files, open SFTP and paste only an Ed25519 public key. Use the displayed host, temporary TCP port, username player and your local private key. Check the host fingerprint. Allow the temporary port only from your own IP at the provider. Close SFTP when done. It expires after 30 minutes.
 
@@ -379,7 +379,7 @@ bash manage.sh cloud-off
 
 A 0.6 native node keeps its original storage after an update. To move a stock layout to protected hosting, take a complete independent backup and follow the offline migration steps in OPERATIONS.md. For custom layouts use a fresh VPS and the transfer steps in SECURITY.md. Do not point the new agent at an old data directory.
 
-Upgrading from 0.5 preserves the existing installation and leaves its Cloud enabled. First back up .env and your data separately. Run the update and review its changes, then enable the local daemon if you want it to manage new servers. The extra service receives the local Docker socket. Existing Pterodactyl links keep using their original provider. There is no automatic import of external game files.
+Upgrading from 0.5 preserves the existing installation and leaves its Cloud enabled. First back up .env and your data separately. Run the update and review its changes, then enable the local daemon if you want it to manage new servers. The extra service receives the local Docker socket. Existing external links keep using their original provider. There is no automatic import of external game files.
 
 ```bash
 cd /var/www/sysactyl
@@ -387,4 +387,4 @@ bash manage.sh update
 bash manage.sh native
 ```
 
-If you already have nodes or active servers, create a local node with its own unused allocations and select that node under Admin, Native daemon. Do not reuse live Wings ports. For migrations, stop the old server, keep a backup, transfer the files to a compatible stopped native deployment, and verify the new process and game connection before changing any public address or retiring the old server.
+If you already have nodes or active servers, create a local node with its own unused allocations and select that node under Admin, Native daemon. Do not reuse live external ports. For migrations, stop the old server, keep a backup, transfer the files to a compatible stopped native deployment, and verify the new process and game connection before changing any public address or retiring the old server.
