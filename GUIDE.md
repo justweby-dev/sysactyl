@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 0.7 release candidate hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 1.0 release candidate hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -50,7 +50,7 @@ For the project owner, this command preselects the standalone panel and daemon w
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) getsysactyl.swyve.lol --guided
 ```
 
-Choose one installation command. After installation, enter the new folder with cd sysactyl. Run bash manage.sh for status, backups, updates, restart, logs or resuming a stopped installation. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
+Choose one installation command. After installation, use sudo bash /var/www/sysactyl/manage.sh to manage the default checkout. Run bash manage.sh for status, backups, updates, restart, logs or resuming a stopped installation. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
 
 ## 04 · If Nginx or Caddy already serves other websites
 
@@ -167,7 +167,7 @@ Appearance lets each account select Ember, Iris, Lagoon, Sky, Sakura or Frost an
 
 Protected hosts make a checked database backup every six hours. Run bash manage.sh backup for an additional snapshot. The latest twelve are stored in /var/backups/sysactyl. Copy them off-host and separately protect the original .env and game files. Each gzip archive contains a SQLite database with sessions and native API keys removed. Read SECURITY.md in the repository for recovery.
 
-The following tar commands are for legacy archives only. On a legacy install run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
+The following tar commands are for legacy archives only. On a legacy install run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run sudo bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
 
 ```sh
 umask 077
@@ -382,7 +382,7 @@ A 0.6 native node keeps its original storage after an update. To move to protect
 Upgrading from 0.5 preserves the existing installation and leaves its Cloud enabled. First back up .env and your data separately. Run the update and review its changes, then enable the local daemon if you want it to manage new servers. The extra service receives the local Docker socket. Existing Pterodactyl links keep using their original provider. There is no automatic import of external game files.
 
 ```bash
-cd ~/sysactyl
+cd /var/www/sysactyl
 bash manage.sh update
 bash manage.sh native
 ```

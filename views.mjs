@@ -1,4 +1,4 @@
-import {nativeTabs,runtimeTypes} from './native.mjs'
+import {nativeTabs,runtimeTypes,kits,originals} from './native.mjs'
 import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
@@ -30,7 +30,7 @@ const date=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC'
 const many=(list,fn,blank='Nothing here yet.')=>list.map(fn).join('')||empty(blank)
 const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><strong>${esc(value)}</strong></section>`
 const badge=s=>`<em>${esc(s)}</em>`
-const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=6"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
+const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=10"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
 const otpInput=(required=true)=>input('code','Authenticator code'+(required?'':' · if enabled'),'','text','inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"'+(required?' required':''))
 function signIn(c,create,mfa){
@@ -61,7 +61,7 @@ function showGuide(path,url){
 
 const publicLegal=(state,info,k)=>shell(Legal.titles[k],`<div class="sx-public">${brand}${Legal.view(state,info,k)}</div>`)
 const menu={
- engine:['Native daemon','Servers'],templates:['Server templates','Resources'],
+ engine:['Native daemon','Servers'],templates:['Server eggs','Resources'],
  resources:['Resource limits','Resources'],requests:['My requests','Queue'],usage:['Performance','Pulse'],history:['Credit history','Clock'],
  system:['Panel health','Pulse'],monitors:['Server monitoring','Servers'],connections:['Integrations','Links'],
  profile:['Deployment profile','Settings'],conversions:['Reward events','Clock'],
@@ -73,7 +73,7 @@ const subpages={ticket:'support',new:'support',user:'users',create:'users'}
 
 
 function serverTools(tab,v,j,endpoint,own){
- const spec=JSON.parse(j.spec)
+ const spec=JSON.parse(j.spec),definition=kits[spec.kit]
  const buttons=(...actions)=>up(...actions.map(([op,label,cls])=>`<button type="button" class="${cls||''}" data-operation="${op}">${label}</button>`))
  const info=`<p data-feedback role="status" hidden></p>`
  const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}">${info}${html}</div>`
@@ -97,9 +97,9 @@ function serverTools(tab,v,j,endpoint,own){
  if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days and allow metrics, start, stop and restart for this server.')+
    (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
    `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. Replace metrics with start, stop or restart for power actions.</small>`))
- return shell(pair(box('Startup',row('Runtime',runtimeTypes[spec.runtime])+row('Entry file',spec.entry)+row('Container port',String(spec.inside))+
+ return shell(pair(box('Startup',row('Runtime',definition?.name||runtimeTypes[spec.runtime])+(definition?empty(definition.tip):'')+row('Entry file',spec.entry)+row('Container port',String(spec.inside))+
    row('Restart policy',spec.restart?(spec.guarded?'Resume on boot · up to 5 failure retries':'Unless stopped'):'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
-   link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
+   link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+(spec.guarded?row('Bandwidth',(spec.mbps||100)+' Mbps per direction'):'')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
 }
 
 function queueJob(v,j,enabled){
@@ -124,13 +124,13 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(active==='inbox')permitted(team)
  if(page==='system')notFound(!part&&(!id||detailKeys.includes(id)))
  else if(id&&page!=='policies'&&!(page==='nodes'&&id==='new'))notFound(/^\d+$/.test(id))
- if(!['policies','servers','nodes','ticket','user','system','monitors'].includes(page))notFound(!id)
+ if(!['policies','servers','nodes','ticket','user','system','monitors','templates'].includes(page))notFound(!id)
  notFound(path.split('/').length<=5)
  if(page==='servers')notFound(!part||['metrics','players','network',...nativeTabs].includes(part))
  if(page==='servers'||page==='monitors')notFound(!metric||part==='metrics'&&detailKeys.includes(metric))
  const {top,bottom,space}=navigation({u,c,active,path,menu,brand})
  const look=get('SELECT skin,pattern FROM preferences WHERE uid=?',uid)||{}
- const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 0.7 · ${esc(u.role)}</span></footer></main>${bottom}`,look)
+ const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 1.0 RC · ${esc(u.role)}</span></footer></main>${bottom}`,look)
  if(page==='policies'){
   notFound(!id||id==='profile'||Legal.valid(id))
   const state=lawState()
@@ -142,9 +142,11 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(page==='engine'){
    const opt=native.settings(),nodes=fleet()
    const local=nodes.find(n=>n.id===opt.node)
-   const opts=nodes.map(n=>[n.id,n.v[0]])
+   const opts=nodes.filter(n=>!native.paired(n.id)).map(n=>[n.id,n.v[0]])
    const intro=native.enabled?`<div data-native="node" data-tool="health"><p data-feedback role="status"></p></div>`:empty('Run bash manage.sh native in your installation directory to add the local Docker service.')
    return cab('Sysactyl daemon',up(link('/templates','Server templates'),link('/queue','Deployments'),link('/guide/19','Setup guide'))+
+     (native.guarded?box('Remote workers',many(nodes.filter(n=>n.id!==opt.node),n=>row(n.v[0],'Node #'+n.id+' · '+n.v[1],native.paired(n.id)?`<div data-native="node" data-worker="${esc(n.id)}" data-tool="health"><small data-feedback role="status"></small></div>`:link('/nodes/'+n.id+'/allocations','Allocations')),'Add another node under Nodes, then pair its private address from the VPS.')+
+       empty('On the panel VPS run sudo bash manage.sh pair NODE_ID PRIVATE_IPV4. Use the private bundle to install your worker.')+link('/nodes','Manage nodes')):'')+
      pair(box('Local VPS',intro+row('Node',local?.v[0]||'Select a node')+row('Cloud',c.cloud?'Enabled':'Off')+
           row('Storage protection',native.guarded?'Hard limit on server data and snapshots':'Private mode · periodic checks')+row('Control channel','Private Unix socket')+row('Available ports',String(local?.ports.filter(a=>!a.server).length||0),link('/nodes','Manage nodes'))),
      box('Provisioning',native.enabled&&nodes.length?act('nativeSettings','Save deployment settings',
@@ -152,14 +154,31 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
        empty('Only select a node on this machine. Enabling automatic approval lets customers run code on this VPS.')):link('/nodes/new','Create a node'))))
  }
  if(page==='templates'){
-   const catalog=native.templates()
+   const allEggs=native.templates()
+   const mode=t=>t.runtime==='kit'?(kits[t.kit]?.auto?'Auto install':'Upload files'):t.runtime==='jar'?'Upload files':'Auto install'
+   if(id){
+     const t=allEggs.find(t=>String(t.id)===id)
+     notFound(t&&!part)
+     const kit=kits[t.kit],original=originals[t.kit]
+     return cab(t.name,up(link('/templates','All eggs'),link('/request','New server'))+
+       pair(box('Deployment',row('Nest',t.nest)+row('Setup',mode(t))+row('Runtime',kit?.image||runtimeTypes[t.runtime])+
+        row('Entry',t.entry)+row('Transport',(kit?.ports||['tcp']).join(' + ').toUpperCase())+
+        row('Minimum plan',(kit?.ram||(t.runtime==='paper'?2:1))+' GiB RAM · '+(kit?.disk||1)+' GiB disk')+
+        empty(kit?.tip||'Built-in Sysactyl runtime.')),
+        box('Access & limits',row('Status',t.enabled?'Available':'Disabled',act('template',t.enabled?'Disable':'Enable','',{id:t.id},''))+
+          (native.guarded?act('template','Save bandwidth',num('mbps','Mbps per direction on new deployments',t.mbps,1,10000),{id:t.id}):'')+
+          (original?row('Pterodactyl v1.15.3','Original egg for export. Sysactyl runs its own adapter.',link('/downloads/egg/'+t.kit,'Download JSON')):''))))
+   }
+   const q=(url.searchParams.get('q')||'').slice(0,80)
+   const catalog=allEggs.filter(t=>(t.name+' '+t.nest+' '+mode(t)).toLowerCase().includes(q.toLowerCase()))
    const folders=[...new Set(catalog.map(t=>t.nest))]
-   return cab('Server templates',up(link('/engine','Native settings'),link('/request','Create a server','primary'))+
-    folders.map(n=>box(n,catalog.filter(t=>t.nest===n).map(t=>row(t.name,`${runtimeTypes[t.runtime]} · ${t.entry} · ${t.cpu}% CPU · TCP ${t.inside}`,native.enabled?act('template',t.enabled?'Disable':'Enable','',{id:t.id},''):badge('Inactive'))).join(''))).join('')+
+   return cab('Server eggs',up(link('/engine','Native settings'),link('/request','Create a server','primary'))+
+    box('Catalog · '+catalog.length+' of '+allEggs.length,`<form>${input('q','Search by name, nest or setup',q,'search','maxlength="80"')}<button>Search eggs</button>${q?link('/templates','Clear'):''}</form>`)+
+    folders.map(n=>box(n,catalog.filter(t=>t.nest===n).map(t=>row(t.name,[mode(t),t.enabled?'Enabled':'Disabled',originals[t.kit]?'Pterodactyl default':'Sysactyl'].join(' · '),link('/templates/'+t.id,'Manage'))).join(''))).join('')+
     (native.enabled?box('New template',act('template','Add template',pair(input('nest','Group','Applications'),input('name','Template name'))+
      pair(select('runtime','Runtime',Object.entries(runtimeTypes),'node'),input('entry','Entry file','index.js'))+
      pair(num('inside','Container TCP port',3000,1024,65535),num('cpu','CPU limit (%)',100,10,6400))+
-     input('version','Paper version (only for Minecraft)','1.21.4','text','')+
+     num('mbps','Bandwidth per direction (Mbps)',100,1,10000)+input('version','Paper version (only for Minecraft)','1.21.4','text','')+
      toggle('restart','Restart after host reboot unless stopped',true)+empty('Use a .js, .py or .jar file. Paper uses server.jar and port 25565. Disabling a template keeps existing deployments intact.'))):''))
  }
 
@@ -278,12 +297,17 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    (current().length?serverTiles(current()):blank('No servers yet','Your first server will appear here after you submit a request.',link('/resources','Check plan limits'),'Servers')))
  if(page==='request'&&native.enabled){
     const available=native.templates().filter(t=>t.enabled)
-    const fields=input('name','Server name')+select('template','Server template',available.map(t=>[t.id,t.nest+' · '+t.name]),available[0]?.id)+
+    const workers=native.choices()
+    const fields=input('name','Server name')+select('node','Deployment node',workers.map(n=>[n.id,n.v[0]+' · '+n.v[1]]),native.settings().node)+
+      '<label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
+        const kit=kits[t.kit]
+        return `<option value="${t.id}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).join(', ').toUpperCase())}">${esc(t.nest+' · '+t.name)}</option>`
+      }).join('')+'</select></label><p data-egg-summary aria-live="polite"></p>'+
       pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
-      (available.some(t=>t.runtime==='paper')?'<div data-eula><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Paper only, I have read and agree to the Minecraft EULA',false)+'</div>':'')
-    const active=c.queue&&native.settings().node&&!native.settings().paused&&available.length
-    return cab('Create server',stats+formBox('Deploy to this VPS',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
-      act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Node.js and Python start with a working HTTP service. Paper downloads the chosen version. Custom JAR servers wait for your upload.')+
+      (available.some(t=>t.runtime==='paper'||kits[t.kit]?.eula)?'<div data-agreement><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Minecraft servers, I have read and agree to the Minecraft EULA',false)+'</div>':'')
+    const active=c.queue&&workers.length&&native.settings().node&&!native.settings().paused&&available.length
+    return cab('Create server',stats+formBox('Choose an egg and node',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
+      act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Upload-based eggs stay stopped until you supply licensed server files. Multiple ports must be consecutive on the same node.')+
       (c.panel&&wings.ready()?box('Legacy provider',act('request','Request via Wings',input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
  }
  if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked Pterodactyl account.':'Staff review each request. Resources are reserved while you wait.'))
@@ -309,7 +333,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    }
    if(part==='network'){
      notFound(v.state==='Ready')
-     return cab(v.name,switcher+box('Allocated addresses',network.join('')||empty('No port assigned yet. Contact your host to assign an allocation.'))+up(link('/new?server='+id,'Get support')))
+     return cab(v.name,switcher+box('Allocated addresses',network.join('')||empty('No port assigned yet. Contact your host to assign an allocation.'))+(hasNative&&native.guarded?box('Traffic policy',`<div data-native="${v.id}" data-tool="traffic"><p data-feedback role="status">Checking the host…</p></div>`+empty('Shared across this server’s ports. Dropped traffic counters restart whenever the host reloads network rules.')):'')+up(link('/new?server='+id,'Get support')))
    }
    let buttons=link('/new?server='+id,'Get support')
    if(path.endsWith('/players')){
@@ -326,6 +350,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    if(local){
      const plan=JSON.parse(local.plan)
      return cab(v.name,switcher+box('Server details',row(v.game,v.ram+' GiB RAM · '+v.disk+' GiB storage · '+plan.cpu+'% CPU',badge(local.phase))+network.join('')+
+       (kits[plan.kit]?empty(kits[plan.kit].tip):'')+
        (local.error?empty(local.error):'')+
        (hasNative?up(link(root+'/console','Open console','primary'),link(root+'/files','Files'),buttons):
         up(link(root,'Refresh'),v.uid===uid&&['Review','Waiting'].includes(local.phase)&&!local.spec?act('cancel','Cancel request','',{id},''):'',buttons)))+

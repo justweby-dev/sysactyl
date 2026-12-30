@@ -1,5 +1,6 @@
 import test from 'node:test'
 import {totp} from './auth.mjs'
+import {kits,originals,send as nodeRequest} from './native.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {spawn,execFileSync} from 'node:child_process'
@@ -90,6 +91,17 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await o.act({do:'config',group:'policy',brand:'Test panel',signup:'on'})
  await a.send('/signup',{name:'first',password:secret})
  await b.send('/signup',{name:'second',password:secret})
+ assert.equal(Object.keys(originals).length,14)
+ assert.match(await o.send('/templates'),/52 of 52/)
+ assert.match(await o.send('/templates/3'),/Download JSON/)
+ for(const [id,item] of Object.entries(originals)){
+   assert.ok(id==='paper'||kits[id]?.upstream)
+   assert.deepEqual(JSON.parse(await o.send('/downloads/egg/'+id)),item.egg)
+ }
+ await a.send('/templates/3',null,403)
+ await a.send('/downloads/egg/paper',null,403)
+ await a.act({...request,node:999},400)
+ await a.act({...request,template:5+Object.keys(kits).indexOf('vanilla'),ram:2,disk:5},400)
  await a.act({do:'nativeSettings',node:1},403)
  await a.send('/engine',null,403)
  await a.act({...request,template:3,ram:2},400)
@@ -113,6 +125,13 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await a.node('remove',{},404)
  await a.node('delete',{path:'a'},400)
  await a.node('health',{},403,'node')
+ await o.act({do:'nodeToggle',id:1})
+ await a.node('start',{},409)
+ await a.node('command',{line:'status'},409)
+ await a.node('stop')
+ await o.act({do:'nodeToggle',id:1})
+ for(let i=0;i<5;i++)await a.node('backup')
+ await a.node('backup',{},429)
  await o.act({do:'nodeRelease',id:1,expected:'1',portKey:'127.0.0.1|25565'},400)
  await o.act({do:'fulfill',id:1,state:'Retired'},400)
  await o.act({do:'nativeSettings',auto:'on',node:1})
@@ -244,6 +263,9 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
     run('sudo','-n','apt-get','update','-qq')
     run('sudo','-n','apt-get','--no-remove','install','-y','nftables')
   }
+  const check=run('bash','-c','mkdir check && cd check && bash ../get.sh cloud.example.com --check')
+  assert.ok(check.includes('/var/www/sysactyl'))
+  assert.equal(run('sudo','-n','stat','-c','%U %a','/var/www/sysactyl').trim(),'root 750')
   let out
   try{
     out=run('bash','./get.sh',domain,'--proxy','--public')
@@ -288,6 +310,8 @@ print('verified')`)
   assert.match(container,/^sysactyl-n-[0-9a-f]{32}$/)
   const inspect=JSON.parse(run('docker','inspect',container))[0]
   assert.equal(inspect.HostConfig.ReadonlyRootfs,true)
+  assert.equal((await owner.node('traffic')).mbps,100)
+  assert.match(run('sudo','-n','nft','list','table','inet','sysactyl_meter'),/limit rate over/)
   assert.equal(inspect.HostConfig.Memory,1073741824)
   assert.equal(inspect.Mounts.find(m=>m.Destination==='/data').Type,'bind')
   assert.ok(inspect.Mounts.every(m=>!m.Destination.includes('docker.sock')))
@@ -331,6 +355,15 @@ print('verified')`)
   await owner.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'})
   await until(async()=>/Retired/.test(await owner.send('/servers/1')),60)
   assert.equal(run('sudo','-n','ls','-A','/var/lib/sysactyl-host/volumes').trim(),'')
+  const staticID=5+Object.keys(kits).indexOf('static')
+  await owner.act({do:'template',id:staticID,mbps:20})
+  await owner.act({...request,name:'Preview',template:staticID})
+  await until(async()=>/Open console/.test(await owner.send('/servers/2')),160)
+  assert.equal((await owner.node('traffic',{},200,2)).mbps,20)
+  const publicPort=inspect.NetworkSettings.Ports['3000/tcp'][0].HostPort
+  await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+publicPort)).text()).includes('Server online')}catch{return false}})
+  await owner.act({do:'nativeJob',op:'remove',id:2,confirm:'DELETE 2'})
+  await until(async()=>/Retired/.test(await owner.send('/servers/2')),60)
   await owner.send('/store',null,404)
   for(const path of ['/','/install.sh']){
     assert.equal(run('curl','-fsS','-H','Host: '+domain,'http://127.0.0.1:3030'+path),readFileSync(join(dir,'get.sh'),'utf8'))
@@ -367,4 +400,56 @@ test('Two-step sign-in · enrollment, session revocation, replay prevention and 
     if(readFileSync(join(dir,'sysactyl.sqlite'+suffix)).includes(raw))throw Error('MFA key was stored without encryption')
  }
  assert.equal(totp(Buffer.from('12345678901234567890'),1),'287082')
+})
+
+test('Remote node · client certificate, pinned private CA and missing identity rejection',{timeout:20000},async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'sysactyl-pair-'))
+ const worker=spawn('python3',['-u','-c',`
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+import json,sys
+sys.path.insert(0,'native')
+import peers
+directory=Path(sys.argv[1])
+client,server=peers.generate('12','127.0.0.1')
+directory.joinpath('peer-12.json').write_text(json.dumps(client))
+unrelated,_=peers.generate('13','127.0.0.1')
+directory.joinpath('peer-13.json').write_text(json.dumps(unrelated))
+class Hello(BaseHTTPRequestHandler):
+    def do_POST(self):
+        message=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({'ok':message['op']=='health'}).encode())
+    def log_message(self,*args):pass
+with peers.Listener(server,Hello) as svc:
+    print('ready')
+    svc.serve_forever()
+`,dir])
+ worker.stderr.pipe(process.stderr)
+ t.after(async()=>{if(worker.exitCode===null){worker.kill();await once(worker,'exit')}rmSync(dir,{recursive:true,force:true})})
+ const socket=join(dir,'control.sock')
+ for await(const part of worker.stdout){if(part.toString().includes('ready'))break}
+ assert.ok((await nodeRequest(socket,'health',null,{},'12')).ok)
+ await assert.rejects(async()=>nodeRequest(socket,'health',null,{},'13'))
+ await assert.rejects(async()=>nodeRequest(socket,'health',null,{},'14'))
+})
+
+test('All catalog launch profiles produce fixed argument arrays and validated transport mappings',()=>{
+ const script=`
+import sys
+sys.path.insert(0,'native')
+import agent
+for key,k in agent.KITS.items():
+    s={'runtime':'kit','kit':key,'key':'a'*32,'inside':k['inside'],'ram':k['ram'],'disk':k['disk'],'cpu':100,'port':25000,
+       'extra':[25000+i for i in range(1,len(k['ports']))],'ip':'127.0.0.1','entry':k['entry'],'eula':bool(k.get('eula'))}
+    agent.validate(s)
+    inside,flags,argv=agent.launch(s)
+    assert flags.count('--publish')==sum(2 if p=='both' else 1 for p in k['ports'])
+    assert all('{' not in p and '}' not in p for p in flags+argv)
+    assert 'docker.sock' not in ' '.join(flags+argv)
+    assert not k.get('auto') or k.get('env') or key in ('mumble','static')
+print(len(agent.KITS))
+`
+ assert.equal(Number(execFileSync('python3',['-c',script])),48)
 })

@@ -10,6 +10,7 @@ import socket
 import socketserver
 import subprocess
 import threading
+from pathlib import Path
 import time
 
 PROTECTED = os.environ.get('SYSACTYL_HOST_GUARD') == '1'
@@ -30,6 +31,7 @@ RUNTIMES = {
     'jar': ('eclipse-temurin:21-jre', 'jar'),
     'paper': ('eclipse-temurin:21-jre', 'jar'),
 }
+KITS = json.loads(Path(__file__).with_name('catalog.json').read_text())
 MAX = 24 * 1024**2
 LOCKS = [threading.RLock() for _ in range(128)]
 SLOTS = threading.BoundedSemaphore(10)
@@ -50,14 +52,23 @@ def check(condition, msg='Invalid node request'):
 def validate(s):
     check(isinstance(s, dict) and re.fullmatch('[0-9a-f]{32}', s.get('key','')))
     check((s.get('guarded') is True)==PROTECTED,'Deployment storage profile mismatch. Check the original node.')
-    check(s.get('runtime') in RUNTIMES)
-    ext = RUNTIMES[s['runtime']][1]
-    check(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,58}\.' + ext, s['entry']))
+    if s.get('runtime')=='kit':
+        kit=KITS.get(s.get('kit'))
+        check(kit and s['entry']==kit['entry'] and s['inside']==kit['inside'],'Invalid egg definition')
+        check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'])
+        check(not kit.get('eula') or s.get('eula') is True,'Confirm the Minecraft EULA first')
+        check(s.get('extra')==[s['port']+i for i in range(1,len(kit['ports']))])
+    else:
+        check(s.get('runtime') in RUNTIMES and 'kit' not in s and 'extra' not in s)
+        ext = RUNTIMES[s['runtime']][1]
+        check(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,58}\.' + ext, s['entry']))
+    check(type(s.get('mbps',100)) is int and 1<=s.get('mbps',100)<=10000)
     if s['runtime'] == 'paper':
         check(s['entry']=='server.jar' and s.get('eula') is True and re.fullmatch(r'1\.21\.[0-9]{1,2}',s.get('version','')))
     for key,low,high in [('ram',1,512),('disk',1,8192),('cpu',10,6400),('port',1024,65535),('inside',1024,65535)]:
         check(type(s.get(key)) is int and low <= s[key] <= high)
-    check(s['port'] not in (2022,3030,2375,2376,8080))
+    for port in [s['port'],*s.get('extra',[])]:
+        check(type(port) is int and 1024<=port<=65535 and port not in (2022,3030,2375,2376,8080,9443))
     check(str(ipaddress.IPv4Address(s['ip'])) == s['ip'])
     return PREFIX + s['key']
 
@@ -130,13 +141,38 @@ def disk(name, s, op, a=None):
     return status
 
 
+def launch(s):
+    kit=KITS.get(s.get('kit'),{})
+    args={'port':s['port'],'heap':s['ram']*768}
+    args.update({'extra'+str(i):v for i,v in enumerate(s.get('extra',[]),1)})
+    flags=[]
+    inside=s['port'] if kit.get('dynamic') else s['inside']
+    for i,proto in enumerate(kit.get('ports',['tcp'])):
+        dst=inside+i
+        for mode in (['tcp','udp'] if proto=='both' else [proto]):
+            flags+=['--publish',f"{s['ip']}:{s['port']+i}:{dst}/{mode}"]
+    for key,value in kit.get('env',{}).items():
+        flags+=['--env',key+'='+value.format(**args)]
+    if kit:
+        argv=[word.format(**args) for word in kit['cmd']]
+        if argv:
+            flags+=['--entrypoint',argv.pop(0)]
+    elif s['runtime']=='node':
+        argv=['node','--',s['entry']]
+    elif s['runtime']=='python':
+        argv=['python3','-u',s['entry']]
+    else:
+        argv=['java','-Xms128M',f"-Xmx{args['heap']}M",'-jar',s['entry'],'nogui']
+    return inside,flags,argv
+
+
 def create(name, s):
     key=s['key']
     prior=inspect('container',name,key)
     if prior:
         check(prior['Config']['Labels'][TAG+'.spec'] == json.dumps(s,sort_keys=True), 'Deployment settings changed')
         return prior
-    image=RUNTIMES[s['runtime']][0]
+    image=KITS[s['kit']]['image'] if s['runtime']=='kit' else RUNTIMES[s['runtime']][0]
     if docker('image','inspect',image,missing=True) is None:
         docker('pull', image, timeout=300)
     if PROTECTED:
@@ -150,18 +186,19 @@ def create(name, s):
         bridge=['--opt','com.docker.network.bridge.name='+host.bridge(s)] if PROTECTED else []
         docker('network','create',*label(s),*bridge,'--opt','com.docker.network.bridge.enable_icc=false',name)
     verify_network(name,s)
-    disk(name,s,'seed')
-    runtime=s['runtime']
-    start={'node':['node','--',s['entry']], 'python':['python3','-u',s['entry']]}
-    command=start.get(runtime, ['java','-Xms128M',f"-Xmx{int(s['ram']*768)}M",'-jar',s['entry'],'nogui'])
+    if not (PROTECTED and s.get('migrated') is True):
+        disk(name,s,'seed')
+    inside,flags,command=launch(s)
     restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
-    docker('create','--name',name,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
+    sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
+    runtime_flags=['--runtime=runsc'] if sandbox else []
+    docker('create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
            *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
            '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
            '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
-           '--env','PORT='+str(s['inside']),'--env','SERVER_PORT='+str(s['inside']),
+           '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),
            '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
-           '--publish',f"{s['ip']}:{s['port']}:{s['inside']}/tcp",image,*command)
+           *flags,image,*command)
     return inspect('container',name,key)
 
 
@@ -264,7 +301,8 @@ def operation(s,op,a):
         if PROTECTED:
             host.firewall()
         return {'version':docker('version','--format','{{.Server.Version}}').strip(),
-                'protected':PROTECTED,'reservable':host.space()//2 if PROTECTED else None}
+                'protected':PROTECTED,'sandbox':bool(PROTECTED and (host.ROOT/'require-runsc').exists()),
+                'reservable':host.space()//2 if PROTECTED else None}
     name=validate(s)
     with LOCKS[int(s['key'][:4],16)%len(LOCKS)]:
         c=inspect('container',name,s['key'])
@@ -277,7 +315,8 @@ def operation(s,op,a):
             if PROTECTED:
                 host.setup(s)
                 verify_network(name,s)
-            if s['runtime']!='jar' and not c['State']['Running']:
+            start_now=KITS[s['kit']].get('auto',False) if s['runtime']=='kit' else s['runtime']!='jar'
+            if start_now and not s.get('migrated') and not c['State']['Running']:
                 docker('start',c['Id'])
                 if PROTECTED:
                     host.mark(s,True)
@@ -288,6 +327,9 @@ def operation(s,op,a):
         if PROTECTED and op not in ('stop','kill','sftpClose','logs','suspend'):
             host.firewall()
             host.setup(s)
+        if op=='traffic':
+            check(PROTECTED,'Traffic limits require a protected host.')
+            return host.traffic(s)
         if op=='suspend':
             transfer(name,s,'sftpClose',{})
             if PROTECTED:
@@ -313,6 +355,7 @@ def operation(s,op,a):
                     host.mark(s,False)
                 else:
                     verify_network(name,s)
+                    check(not (host.ROOT/'require-runsc').exists() or c['HostConfig']['Runtime']=='runsc','Sandbox required. Migrate this legacy container first.')
             if op in ('start','restart'):
                 check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
             if op=='restart' or active!=(op=='start'):
@@ -345,6 +388,9 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             check(SLOTS.acquire(timeout=2),'Node busy, try again')
             try:
+                if hasattr(self.server,'identifier'):
+                    check(body.get('op')=='health' or (body.get('server') or {}).get('peer')==self.server.identifier,
+                          'Request belongs to a different node.')
                 result=operation(body.get('server'),body.get('op'),body.get('args') or {})
             finally:
                 SLOTS.release()
@@ -430,6 +476,8 @@ if __name__=='__main__':
     os.umask(0o077)
     if PROTECTED:
         host.initialize()
+        import peers
+        peers.listen(Handler)
     with contextlib.suppress(FileNotFoundError):
         os.unlink(SOCKET)
     os.umask(0o077)

@@ -1,6 +1,6 @@
 import {factors} from './auth.mjs'
 import {isIP} from 'node:net'
-import {createNative,cloudActions,cloudPages} from './native.mjs'
+import {createNative,originals,cloudActions,cloudPages} from './native.mjs'
 import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
 import {telemetry} from './telemetry.mjs'
@@ -203,7 +203,7 @@ function action(u,p,c,key,encoded){
  }
  if(['wingsSave','wingsUser','wingsRetry','earnConfig','creditReview'].includes(a)){
    permitted(owner)
-   if(a==='wingsSave'){check(!native.enabled||!p.local||p.local!==native.settings().node,'Use a separate node for legacy deployments.');wings.save(p,c)}
+   if(a==='wingsSave'){check(!native.enabled||!p.local||(p.local!==native.settings().node&&!native.paired(p.local)),'Use a separate node for legacy deployments.');wings.save(p,c)}
    if(a==='wingsUser')wings.map(p)
    if(a==='wingsRetry')wings.retry(p)
    if(a==='earnConfig')earn.configure(p,c)
@@ -310,7 +310,7 @@ function action(u,p,c,key,encoded){
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
    const local=p.mode==='native'
-   const template=local?native.plan(p.template,p.eula):null
+   const template=local?native.plan(p.template,p.eula,p.node):null
    const auto=p.mode==='auto'
    check(local||!native.enabled||c.panel,'Choose a native server template.')
    if(auto)check(wings.ready(),'This plan is paused.')
@@ -647,6 +647,14 @@ const service=http.createServer({maxHeaderSize:16384,headersTimeout:10000,reques
      const msg=await earn.redeem(u,key,url)
      run('UPDATE sessions SET flash=? WHERE key=?',msg,key)
      return redirect('/earn')
+   }
+   if(req.method==='GET'&&path.startsWith('/downloads/egg/')){
+     permitted(u?.active&&u.role==='Owner')
+     const id=path.slice('/downloads/egg/'.length)
+     notFound(Object.hasOwn(originals,id))
+     const record=originals[id]
+     res.writeHead(200,{'Content-Type':'application/json','Content-Disposition':'attachment; filename="'+record.file+'"'})
+     return res.end(JSON.stringify(record.egg,null,2))
    }
    if(req.method==='GET'&&path==='/downloads/SysactylLive.jar'){
      res.writeHead(200,{'Content-Type':'application/java-archive','Content-Disposition':'attachment; filename="SysactylLive.jar"'})

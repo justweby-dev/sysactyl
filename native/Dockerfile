@@ -7,6 +7,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-server 
  && chown 1000:1000 /data /backup /jail/data
 COPY --from=cli /usr/local/bin/docker /usr/local/bin/docker
 WORKDIR /opt/sysactyl
-COPY native/*.py ./
+COPY native/*.py native/catalog.json ./
 ENV PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
 ENTRYPOINT ["python3","/opt/sysactyl/agent.py"]

@@ -1,6 +1,12 @@
 import http from 'node:http'
+import https from 'node:https'
+import {readFileSync,existsSync} from 'node:fs'
+import {dirname,join} from 'node:path'
+import {isIPv4} from 'node:net'
 import {NodeKit} from './nodekit.mjs'
 
+export const kits=JSON.parse(readFileSync(new URL('./native/catalog.json',import.meta.url),'utf8'))
+export const originals=JSON.parse(readFileSync(new URL('./pterodactyl-eggs.json',import.meta.url),'utf8')).eggs
 export const runtimeTypes={node:'Node.js 24',python:'Python 3.12',paper:'Minecraft Java · Paper',jar:'Java 21 · bring your own JAR'}
 export const cloudPages=['wallet','earn','store','cart','orders','history','prices','vouchers','transactions','campaigns','conversions']
 export const cloudActions=['daily','redeem','cart','purchase','adjust','code','disable','linkStart','loadAds','earnConfig','creditReview']
@@ -8,10 +14,21 @@ export const nativeTabs=['console','files','backups','startup','sftp','api']
 export const nativeInterval=6000
 class NodeFault extends Error{}
 
-function send(socketPath,op,server,args){
+function peerFile(socket,id){
+ if(!/^[1-9][0-9]{0,8}$/.test(id))throw new NodeFault('Invalid worker ID.')
+ return join(dirname(socket),'peer-'+id+'.json')
+}
+export function send(socketPath,op,server,args,peer=server?.peer){
+  let options={socketPath}
+  if(peer){
+    const conf=JSON.parse(readFileSync(peerFile(socketPath,peer),'utf8'))
+    if(conf.id!==peer||!isIPv4(conf.host))throw new NodeFault('Invalid pairing. Reconnect the worker.')
+    options={host:conf.host,port:9443,ca:conf.ca,cert:conf.cert,key:conf.key,
+      agent:false,minVersion:'TLSv1.3',rejectUnauthorized:true}
+  }
   const payload=JSON.stringify({op,server,args})
   return new Promise((resolve,reject)=>{
-    const r=http.request({socketPath,path:'/',method:'POST',headers:{
+    const r=(peer?https:http).request({...options,path:'/',method:'POST',headers:{
       'content-type':'application/json','content-length':Buffer.byteLength(payload)
     }},res=>{
       const parts=[]
@@ -32,6 +49,12 @@ function send(socketPath,op,server,args){
       })
     })
     r.setTimeout(['deploy','backup','restore'].includes(op)?960000:100000,()=>r.destroy(Error('Timeout')))
+    if(peer){
+      const timer=setTimeout(()=>r.destroy(Error('Worker connection timeout')),10000)
+      timer.unref()
+      r.on('socket',sock=>sock.once('secureConnect',()=>clearTimeout(timer)))
+      r.once('close',()=>clearTimeout(timer))
+    }
     r.on('error',reject)
     r.end(payload)
   })
@@ -41,9 +64,11 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
 
  const guarded=process.env.SYSACTYL_HOST_GUARD==='1'
  const {db,all,get,run,tx,token,check,int,text,byId,permitted,notFound,limit,cfg,fromSession,fleet,machines,writeNode,digest}=core
- const rpc=(op,s=null,args={})=>{
+ const paired=id=>guarded&&!!id&&existsSync(peerFile(socket,id))
+ const rpc=(op,s=null,args={},peer=s?.peer)=>{
    if(!enabled)throw new NodeFault('Enable the native daemon first.')
-   return send(socket,op,s,args)
+   if(peer&&!paired(peer))throw new NodeFault('Worker identity missing. No request was sent.')
+   return send(socket,op,s,args,peer)
  }
  db.exec(`CREATE TABLE IF NOT EXISTS native_jobs(
    sid INTEGER PRIMARY KEY REFERENCES servers, phase TEXT NOT NULL, plan TEXT NOT NULL,
@@ -53,6 +78,9 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
       entry TEXT, inside INTEGER, cpu INTEGER, version TEXT, restart INTEGER, enabled INTEGER);
    CREATE TABLE IF NOT EXISTS native_tokens(sid INTEGER PRIMARY KEY REFERENCES servers, uid INTEGER, hash TEXT, expires INTEGER);`)
  if(!all('PRAGMA table_info(native_jobs)').some(col=>col.name==='close_ssh'))db.exec('ALTER TABLE native_jobs ADD COLUMN close_ssh INTEGER NOT NULL DEFAULT 0')
+ if(!all('PRAGMA table_info(native_templates)').some(col=>col.name==='mbps'))db.exec('ALTER TABLE native_templates ADD COLUMN mbps INTEGER NOT NULL DEFAULT 100')
+ if(!all('PRAGMA table_info(native_templates)').some(col=>col.name==='kit'))db.exec('ALTER TABLE native_templates ADD COLUMN kit TEXT')
+ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS native_kit ON native_templates(kit)')
  const settings=()=>get('SELECT * FROM native_settings WHERE id=1')
  const templates=()=>all('SELECT * FROM native_templates ORDER BY id')
  const job=id=>get('SELECT * FROM native_jobs WHERE sid=?',id)
@@ -66,6 +94,13 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    installTemplate('Minecraft','Paper 1.21.4','paper','server.jar',25565,100,'1.21.4',1,1)
    installTemplate('Java','Custom JAR','jar','server.jar',25565,100,'',0,1)
    run("INSERT INTO native_settings VALUES(1,'',0,0)")
+ })
+ tx(()=>{
+   run("UPDATE native_templates SET kit='paper' WHERE id=3 AND runtime='paper' AND kit IS NULL")
+   const add=db.prepare("INSERT OR IGNORE INTO native_templates(nest,name,runtime,entry,inside,cpu,version,restart,enabled,kit) VALUES(?,?,'kit',?,?,100,'',1,?,?)")
+   for(const [id,t] of Object.entries(kits)){
+     if(!get('SELECT id FROM native_templates WHERE kit=?',id))add.run(t.nest,t.name,t.entry,t.inside,+!t.hidden,id)
+   }
  })
  // Upgrades never take over existing allocations.
  if(enabled&&!settings().node&&!fleet().length&&!get("SELECT id FROM servers WHERE state IN ('Ready','Queued') LIMIT 1"))tx(()=>{
@@ -85,23 +120,31 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
  function protect(p){
    const n=fleet().find(v=>v.id===p.id)
    if(!n)return
-   if(p.do==='nodeDelete')check(n.id!==settings().node,'Choose a different native node before deletion.')
+   if(p.do==='nodeDelete')check(!paired(n.id)&&n.id!==settings().node,'Choose a different native node before deletion.')
    const a=n.ports.find(a=>NodeKit.key(a)===p.portKey)
    if(p.do==='nodePort'||p.do==='nodeRelease'){
      check(!(a?.server&&job(+a.server))&&!(p.server&&job(+p.server)),'Native allocations are managed by the deployment queue.')
    }
  }
- function plan(id,eula){
+ function choices(){
+   return fleet().filter(n=>n.v[14]!=='On'&&(n.id===settings().node||paired(n.id))&&
+     (!cfg().wings?.enabled||cfg().wings.local!==n.id))
+ }
+ function plan(id,eula,target){
    check(enabled&&!settings().paused&&settings().node,'Native hosting is paused or needs a local node.')
    const t=get('SELECT * FROM native_templates WHERE id=? AND enabled=1',int(id))
    check(t,'Choose an available template.')
-   if(t.runtime==='paper')check(eula==='on','Read and accept the Minecraft EULA to run Paper.')
-   return t
+   if(t.runtime==='paper'||kits[t.kit]?.eula)check(eula==='on','Read and accept the Minecraft EULA to run Paper.')
+   const node=String(target||settings().node)
+   check(choices().some(n=>n.id===node),'Choose a connected, available worker.')
+   return {...t,placement:node,remote:node!==settings().node}
  }
  function enqueue(sid,template,owner){
    const s=findServer(sid)
    check(s.ram<=512&&s.disk<=8192,'Choose up to 512 GiB of RAM and 8192 GiB of storage.')
    check(template.runtime!=='paper'||s.ram>=2,'Paper requires at least 2 GiB of RAM on this plan.')
+   const kit=kits[template.kit]
+   if(kit)check(s.ram>=kit.ram&&s.disk>=kit.disk,'This egg requires at least '+kit.ram+' GiB RAM and '+kit.disk+' GiB disk.')
    const phase=owner||settings().auto?'Waiting':'Review'
    run('INSERT INTO native_jobs(sid,phase,plan,updated) VALUES(?,?,?,?)',sid,phase,JSON.stringify(template),Date.now())
    return phase
@@ -131,7 +174,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    permitted(user.role==='Owner'&&enabled)
    if(p.do==='nativeSettings'){
      const n=fleet().find(x=>x.id===p.node)
-     check(n,'Choose a local node in Nodes first.')
+     check(n&&!paired(n.id),'Choose a local node in Nodes first.')
      check(n.id===settings().node||!get("SELECT 1 FROM native_jobs WHERE spec IS NOT NULL AND phase<>'Retired'"),'Active deployments are pinned to the current VPS.')
      check(!cfg().wings?.enabled||cfg().wings.local!==n.id,'Use separate nodes for legacy deployments.')
      run('UPDATE native_settings SET node=?,auto=?,paused=? WHERE id=1',p.node,+(p.auto==='on'),+(p.paused==='on'))
@@ -139,7 +182,9 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      return '/engine'
    }
    if(p.do==='template'){
-     if(p.id){
+     if(p.id&&p.mbps){
+       check(run('UPDATE native_templates SET mbps=? WHERE id=?',int(p.mbps,1,10000),int(p.id)).changes,'Unknown template')
+     }else if(p.id){
        check(run('UPDATE native_templates SET enabled=1-enabled WHERE id=?',int(p.id)).changes,'Unknown template')
      }else{
        check(templates().length<100,'Template limit reached')
@@ -149,7 +194,8 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
        const entry=paper?'server.jar':text(p.entry,1,63)
        const ext=({node:'js',python:'py',jar:'jar',paper:'jar'})[p.runtime]
        check(/^[a-zA-Z0-9_][\w.-]{0,58}\.[a-z]+$/.test(entry)&&entry.endsWith('.'+ext),'Use a plain .'+ext+' filename.')
-       installTemplate(text(p.nest,1,40),text(p.name,1,60),p.runtime,entry,paper?25565:int(p.inside,1024,65535),int(p.cpu,10,6400),ver,+(p.restart==='on'),1)
+       const created=installTemplate(text(p.nest,1,40),text(p.name,1,60),p.runtime,entry,paper?25565:int(p.inside,1024,65535),int(p.cpu,10,6400),ver,+(p.restart==='on'),1)
+       run('UPDATE native_templates SET mbps=? WHERE id=?',int(p.mbps||100,1,10000),created.lastInsertRowid)
      }
      audit(user.id,'Changed native templates')
      return '/templates'
@@ -182,20 +228,27 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    const s=findServer(id),j=job(id),plan=JSON.parse(j.plan)
    check(s?.state==='Queued'&&j.phase==='Waiting','Request already processed.')
    check(byId(s.uid)?.active,'Customer account suspended')
-   const nodes=fleet(),node=nodes.find(n=>n.id===settings().node)
+   const nodes=fleet(),node=nodes.find(n=>n.id===(j.node||plan.placement||settings().node))
+   check(node&&(plan.remote?paired(node.id):node.id===settings().node),'Deployment target unavailable. Check the worker connection.')
+   check(!cfg().wings?.enabled||cfg().wings.local!==node.id,'This node is reserved for Wings.')
    check(node&&node.v[14]!=='On','The native node is missing or undergoing maintenance.')
    if(j.spec){setPhase(id,'Deploying');return JSON.parse(j.spec)}
    const used=NodeKit.usage(node,machines(nodes))
    check(NodeKit.fits(node,used.ram+s.ram*1024,used.disk+s.disk*1024),'Waiting for RAM or storage capacity')
-   if(guarded)check(used.ram+s.ram*1024<=Math.min(+node.v[6],Number(process.env.NATIVE_RAM_MB||2048))&&
-     used.disk+s.disk*1024<=Math.min(+node.v[7],Number(process.env.NATIVE_DISK_MB||8192)),'Protected node capacity exceeded. Overcommit is disabled.')
-   const port=node.ports.find(a=>!a.server&&!a.ip.includes(':')&&a.port>=1024&&![2022,2375,2376,3030,8080].includes(a.port)
+   if(guarded)check(used.ram+s.ram*1024<=Math.min(+node.v[6],plan.remote?Infinity:Number(process.env.NATIVE_RAM_MB||2048))&&
+     used.disk+s.disk*1024<=Math.min(+node.v[7],plan.remote?Infinity:Number(process.env.NATIVE_DISK_MB||8192)),'Protected node capacity exceeded. Overcommit is disabled.')
+   const free=node.ports.filter(a=>!a.server&&!a.ip.includes(':')&&a.port>=1024&&![2022,2375,2376,3030,8080,9443].includes(a.port)
      &&!node.ports.some(b=>b.server&&b.port===a.port&&(a.ip==='0.0.0.0'||b.ip==='0.0.0.0')))
-   check(port,'Waiting for a free IPv4 port in Nodes')
-   const spec={key:token(16),...(guarded?{guarded:true}:{}),ip:port.ip,port:port.port,ram:s.ram,disk:s.disk,
+   const kit=kits[plan.kit],count=kit?.ports.length||1
+   const port=free.find(a=>Array.from({length:count},(_,i)=>i).every(i=>free.some(b=>b.ip===a.ip&&b.port===a.port+i)))
+   check(port,count===1?'Waiting for a free IPv4 port in Nodes':'Waiting for '+count+' consecutive free IPv4 ports in Nodes')
+   const ports=Array.from({length:count},(_,i)=>free.find(b=>b.ip===port.ip&&b.port===port.port+i))
+   const spec={key:token(16),...(guarded?{guarded:true,mbps:plan.mbps||100}:{}),...(plan.remote?{peer:node.id}:{}),ip:port.ip,port:port.port,ram:s.ram,disk:s.disk,
     runtime:plan.runtime,entry:plan.entry,inside:plan.inside,cpu:plan.cpu,version:plan.version,
-    restart:!!plan.restart,eula:plan.runtime==='paper'}
-   port.server=String(id);writeNode(node)
+    restart:!!plan.restart,eula:plan.runtime==='paper'||!!kit?.eula,
+    ...(kit?{kit:plan.kit,extra:ports.slice(1).map(a=>a.port)}:{})}
+   for(const a of ports)a.server=String(id)
+   writeNode(node)
    run('UPDATE native_jobs SET spec=?,node=? WHERE sid=?',JSON.stringify(spec),node.id,id)
    setPhase(id,'Deploying')
    return spec
@@ -265,13 +318,18 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    const r=await rpc('metrics',JSON.parse(j.spec))
    return {status:r.status,raw:{cpu:r.cpu,ram:r.ram,disk:r.disk,rx:r.rx,tx:r.tx,uptime:r.since?Math.max(0,Date.now()-Date.parse(r.since)):0}}
  }
+ function maintenance(j){
+   const n=fleet().find(v=>v.id===j?.node)
+   return !n||n.v[14]==='On'
+ }
  async function command(id,line){
    const j=job(id)
    check(j?.phase==='Ready','No active server')
+   check(!maintenance(j),'Node under maintenance.',409)
    return rpc('command',JSON.parse(j.spec),{line})
  }
- const allowed=new Set(['logs','stop','start','restart','kill','command','read','list','delete','write','mkdir','rename','backups','backup','dropBackup','restore','sftp','sftpOpen','sftpClose','issue','revoke','metrics'])
- const reads=new Set(['logs','read','list','backups','sftp','metrics'])
+ const allowed=new Set(['traffic','logs','stop','start','restart','kill','command','read','list','delete','write','mkdir','rename','backups','backup','dropBackup','restore','sftp','sftpOpen','sftpClose','issue','revoke','metrics'])
+ const reads=new Set(['traffic','logs','read','list','backups','sftp','metrics'])
  const apiOps=new Set(['metrics','start','stop','restart'])
  let pending=0, transfers=0
  async function api(req,path,key,u,origin){
@@ -293,6 +351,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      if(!id){permitted(u.role==='Owner'&&op==='health'&&!bearer);return null}
      const s=findServer(id)
      notFound(s?.state==='Ready'&&live(id)&&(s.uid===u.id||u.role==='Owner'&&!bearer))
+     if(!reads.has(op)&&!['stop','kill','revoke','sftpClose'].includes(op))check(!maintenance(job(id)),'Node under maintenance.',409)
      return s
    }
    const s=authorize()
@@ -300,6 +359,8 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    notFound(id?allowed.has(op):op==='health')
    limit('node:'+u.id,140,60000)
    if(!reads.has(op))limit('changes:'+u.id,35,60000)
+   if(['backup','restore'].includes(op))limit('archive:'+id,5,300000)
+   if(['start','stop','restart','kill'].includes(op))limit('power:'+id,12,60000)
    const transfer=op==='read'||op==='write'
    check(pending<10&&(!transfer||transfers<2),'Node busy, retry shortly.',429)
    if(transfer)transfers++
@@ -317,7 +378,9 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      authorize()
      if(id&&op==='sftpOpen')check(!job(id)?.close_ssh,'Wait for the previous session to close.')
      if(!id){
-       const result=await rpc('health')
+       const peer=args.worker?String(int(args.worker)):undefined
+       if(peer)check(paired(peer)&&peer!==settings().node&&fleet().some(n=>n.id===peer),'Pair this worker first.')
+       const result=await rpc('health',null,{},peer)
        check(!guarded||result.protected===true,'Protected node unavailable.',503)
        return result
      }
@@ -339,6 +402,6 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      check(false,e instanceof NodeFault?e.message:'Native daemon unavailable. Verify the node and try again.',503)
    }finally{pending--;if(transfer)transfers--}
  }
- return {enabled,guarded,revoke,suspendAccount,resumeAccount,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
+ return {enabled,guarded,paired,choices,revoke,suspendAccount,resumeAccount,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
 
 }

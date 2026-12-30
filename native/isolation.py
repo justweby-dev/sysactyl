@@ -16,6 +16,8 @@ IPC = ROOT / 'ipc'
 GIB = 1024**3
 LOCK = threading.RLock()
 EXPECTED = None
+METER = None
+RATES = {}
 RULES = """add table inet sysactyl_guard
 delete table inet sysactyl_guard
 table inet sysactyl_guard {
@@ -67,9 +69,78 @@ def firewall_state():
     return hashlib.sha256(execute('nft', '-sn', 'list', 'table', 'inet', 'sysactyl_guard', timeout=5).encode()).digest()
 
 
+def meter_rules(rates):
+    # One shared token bucket per bridge and direction, including Docker proxy traffic.
+    chains=[]
+    for chain,iface in [('upload','iifname'),('download','oifname')]:
+        lines=[]
+        for bridge_name,rate in sorted(rates.items()):
+            require(re.fullmatch('sxv[0-9a-f]{12}',bridge_name) and type(rate) is int and 1<=rate<=10000)
+            lines.append(f'  {iface} "{bridge_name}" limit rate over {rate*125000} bytes/second burst 262144 bytes counter drop')
+        chains.append(' chain '+chain+' {\n'+'\n'.join(lines)+'\n }')
+    return '''add table inet sysactyl_meter
+delete table inet sysactyl_meter
+table inet sysactyl_meter {
+'''+ '\n'.join(chains)+'''
+ chain from_host {
+  type filter hook output priority -20; policy accept;
+  oifname "sxv*" jump download
+ }
+ chain to_host {
+  type filter hook input priority -20; policy accept;
+  iifname "sxv*" jump upload
+ }
+ chain both {
+  type filter hook forward priority -20; policy accept;
+  iifname "sxv*" jump upload
+  oifname "sxv*" jump download
+ }
+}
+'''
+
+
+def meter_state():
+    return hashlib.sha256(execute('nft','-sn','list','table','inet','sysactyl_meter',timeout=5).encode()).digest()
+
+
+def apply_rates(rates):
+    global METER, RATES
+    execute('nft','-f','-',data=meter_rules(rates))
+    METER=meter_state()
+    RATES=rates
+
+
+def set_rate(s):
+    with LOCK:
+        rate=s.get('mbps',100)
+        require(type(rate) is int and 1<=rate<=10000,'Invalid bandwidth limit')
+        path=slot(s)/'bandwidth'
+        if not path.exists():
+            temp=path.with_suffix('.tmp')
+            temp.write_text(str(rate))
+            temp.replace(path)
+            sync_dir(path.parent)
+        require(int(path.read_text())==rate,'Bandwidth reservation differs.')
+        if RATES.get(bridge(s))!=rate:
+            apply_rates({**RATES,bridge(s):rate})
+
+
+def traffic(s):
+    with LOCK:
+        result={'mbps':RATES[bridge(s)],'upload':0,'download':0}
+        entries=json.loads(execute('nft','-j','list','table','inet','sysactyl_meter'))['nftables']
+        for entry in entries:
+            rule=entry.get('rule',{})
+            parts=rule.get('expr',[])
+            if rule.get('chain') in ('upload','download') and any(part.get('match',{}).get('right')==bridge(s) for part in parts):
+                result[rule['chain']]=sum(part.get('counter',{}).get('bytes',0) for part in parts)
+        return result
+
+
 def firewall():
-    require(EXPECTED and firewall_state() == EXPECTED,
-            'Tenant firewall changed. Restart the Sysactyl host service before resuming.')
+    with LOCK:
+        require(EXPECTED and firewall_state()==EXPECTED and METER and meter_state()==METER,
+                'Tenant firewall changed. Restart the Sysactyl host service before resuming.')
 
 
 def initialize():
@@ -87,6 +158,12 @@ def initialize():
     execute('nft','-c','-f','-',data=RULES)
     execute('nft','-f','-',data=RULES)
     EXPECTED=firewall_state()
+    rates={}
+    for entry in POOL.iterdir():
+        if re.fullmatch('[0-9a-f]{32}',entry.name) and (entry/'ready').is_file():
+            file=entry/'bandwidth'
+            rates['sxv'+entry.name[:12]]=int(file.read_text()) if file.is_file() else 100
+    apply_rates(rates)
     firewall()
 
 
@@ -183,6 +260,7 @@ def setup(s, create=False):
             temp.write_text(str(size))
             temp.replace(marker)
             sync_dir(path)
+        set_rate(s)
 
 
 def usage(s, item='data'):
@@ -239,7 +317,9 @@ def destroy(s):
                     raise Fault('Disk still attached. Retry removal after the server has stopped.')
                 img.unlink()
             img.with_suffix('.partial').unlink(missing_ok=True)
-        for name in ('ready','ready.tmp','resume'):
+        if bridge(s) in RATES:
+            apply_rates({name:rate for name,rate in RATES.items() if name!=bridge(s)})
+        for name in ('ready','ready.tmp','resume','bandwidth','bandwidth.tmp'):
             (path/name).unlink(missing_ok=True)
         path.rmdir()
         sync_dir(POOL)
@@ -251,6 +331,7 @@ def preflight():
     private(ROOT)
     private(POOL)
     execute('nft','-c','-f','-',data=RULES)
+    execute('nft','-c','-f','-',data=meter_rules({'sxv000000000000':100}))
     execute('losetup','--find')
     path=POOL/('probe-'+secrets.token_hex(8))
     path.mkdir(mode=0o700)

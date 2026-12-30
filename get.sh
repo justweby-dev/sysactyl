@@ -4,7 +4,7 @@ set -euo pipefail
 repo=https://github.com/justweby-dev/sysactyl.git
 fail(){ printf 'Sysactyl · %s\n' "$*" >&2; exit 1; }
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[38;5;208m'; fi
-printf '\n  Sysactyl    /    Community 0.7   ·   Linux VPS\n'
+printf '\n  Sysactyl    /    Community 1.0 RC   ·   Linux VPS\n'
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[0m'; fi
 printf '  Source      %s\n\n' "$repo"
 case "${1:-}" in
@@ -21,21 +21,54 @@ if ! command -v git >/dev/null; then
   "${runner[@]}" apt-get update
   "${runner[@]}" apt-get --no-remove install -y git ca-certificates
 fi
-if [[ -f ./install.sh && -d .git && ! -L .git ]]; then
-  :
-elif [[ -e sysactyl ]]; then
-  [[ -d sysactyl/.git && ! -L sysactyl && ! -L sysactyl/.git ]] || fail 'The sysactyl path already exists. Use a different directory.'
-  cd sysactyl
+# Direct invocations from an existing checkout keep that deployment in place.
+target=/var/www/sysactyl
+admin=()
+if ((EUID)); then admin=(sudo); fi
+if [[ -d .git && -f ./install.sh && -f ./get.sh && ! -L .git ]]; then
+  : # Explicit source checkout, including earlier installations.
+elif [[ ! -e "$target" && ! -L "$target" && -f ./sysactyl/.env && -d ./sysactyl/.git && ! -L ./sysactyl ]]; then
+  cd ./sysactyl
+elif [[ ! -e "$target" && ! -L "$target" && -f "$HOME/sysactyl/.env" && -d "$HOME/sysactyl/.git" && ! -L "$HOME/sysactyl" ]]; then
+  cd "$HOME/sysactyl"
 else
-  echo '  [01/05] Downloading the public release'
-  git clone --quiet --depth 1 --branch main -- "$repo" sysactyl
-  cd sysactyl
+  # Use root only for the protected checkout. Interactive prompts read /dev/tty.
+  if ((EUID)); then
+    command -v sudo >/dev/null || fail 'Run on the VPS as root or with sudo.'
+  fi
+  "${admin[@]}" bash -euo pipefail -s -- "$target" "$repo" <<'CHECKOUT'
+dest=$1; repo=$2
+umask 027
+[[ ! -L /var/www && ! -L "$dest" ]] || { echo 'Refusing a symlink at the installation path.' >&2; exit 1; }
+if [[ ! -d /var/www ]]; then install -d -m 0755 -o root -g root /var/www; fi
+safe_dir(){
+  [[ -d "$1" && ! -L "$1" && $(stat -c %u "$1") == 0 ]] && (( (8#$(stat -c %a "$1") & 0022) == 0 ))
+}
+safe_dir /var/www || { echo 'The parent /var/www must be root-owned without group or public write access.' >&2; exit 1; }
+if [[ ! -e "$dest" ]]; then
+  echo "  [01/05] Downloading the public release to $dest"
+  tmp=$(mktemp -d /var/www/.sysactyl-XXXXXXXX)
+  trap 'rm -rf -- "$tmp"' EXIT
+  git clone --quiet --depth 1 --branch main -- "$repo" "$tmp"
+  chmod 0750 "$tmp"
+  if getent group sudo >/dev/null; then chgrp sudo "$tmp"; fi
+  mv -T -n -- "$tmp" "$dest"
+  [[ ! -d "$tmp" ]] || { echo 'Another installer created the directory. Retry.'; exit 1; }
+  trap - EXIT
+fi
+safe_dir "$dest" && safe_dir "$dest/.git" || { echo "Refusing to overwrite or trust an unrelated $dest." >&2; exit 1; }
+cd "$dest"
+origin=$(git remote get-url origin)
+[[ "${origin%.git}" == "${repo%.git}" && -f ./get.sh && ! -L ./get.sh && -f ./install.sh && ! -L ./install.sh ]] || { echo 'Check the existing Sysactyl checkout.' >&2; exit 1; }
+CHECKOUT
+  # Run in a new process so the same command works with Bash process substitution.
+  exec "${admin[@]}" bash -c 'cd /var/www/sysactyl && exec bash ./get.sh "$@"' sysactyl "$@"
 fi
 origin=$(git remote get-url origin)
 [[ "${origin%.git}" == "${repo%.git}" ]] || fail 'This directory belongs to a different project.'
 printf '  Revision    %s\n  Directory   %s\n\n' "$(git rev-parse --short HEAD)" "$PWD"
 if [[ -e .env ]]; then
-  if [[ "${1:-}" == --check || "${2:-}" == --check || "${3:-}" == --check ]]; then exec bash ./install.sh "$@"; fi
+  for arg in "$@"; do if [[ "$arg" == --check ]]; then exec bash ./install.sh "$@"; fi; done
   [[ -f manage.sh ]] || fail 'Older release detected. Back up the database, then use git pull --ff-only and sudo docker compose up -d --build.'
   echo '  Existing installation found. Your configuration will be preserved.'
   exec bash ./manage.sh

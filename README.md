@@ -6,7 +6,7 @@
 
 [Installation guide](GUIDE.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **0.7 release candidate** · Host directly on one VPS with Sysactyl Panel and its own Docker daemon. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
+> **1.0 release candidate** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
 >
 > **Protected hosting is the fresh-install default.** Each tenant receives hard storage limits, a separate snapshot filesystem and restricted networking. Owners and staff enroll an authenticator. The privileged service runs on a dedicated host. Public registration starts closed. Review the [security and launch checklist](SECURITY.md) before approving untrusted workloads.
 >
@@ -29,7 +29,7 @@ Choose a mode and enter your hostname, such as `cloud.example.com`.
 | **3 · Check** | You want to inspect the release first | Validates the hostname, files and local configuration |
 | **0 · Exit** | You want to stop | Leaves the checkout in place |
 
-The bootstrap downloads the public repository into `sysactyl/`. It offers Git and Docker packages on apt-based systems. A fresh Debian or Ubuntu host can also opt in to Docker's official apt repository when Compose is missing. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. The installer adds a dedicated tenant firewall table. You control the provider firewall and DNS.
+The bootstrap installs a root-owned checkout at `/var/www/sysactyl`. Keep this directory outside any public web server document root. An explicit checkout stays in its original folder. It offers Git and Docker packages on apt-based systems. A fresh Debian or Ubuntu host can also opt in to Docker's official apt repository when Compose is missing. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. The installer adds a dedicated tenant firewall table. You control the provider firewall and DNS.
 
 Guided setup offers DNS creation for a missing Cloudflare record, checks the web ports and configures Caddy for HTTPS on a fresh host. Allow the required ports at the provider. When you see **Public installer verified**, you can share the shorter command printed in the terminal. Open that same address in a browser to sign in. For a first deployment open **Servers → Request server**.
 
@@ -39,7 +39,7 @@ Guided setup offers DNS creation for a missing Cloudflare record, checks the web
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com --proxy
 ```
 
-Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Set up the authenticator, then run `cd sysactyl && bash manage.sh verify` from the original directory. Start with manual approval. Open `/guide` for the searchable 20-chapter manual.
+Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Set up the authenticator, then run `sudo bash /var/www/sysactyl/manage.sh verify`. Start with manual approval. Open `/guide` for the searchable 20-chapter manual.
 
 <details>
 <summary>Inspect a checkout and run a dry check</summary>
@@ -99,6 +99,10 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 
 Configure providers through the private `.env` file. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
 
+## Server eggs
+
+The catalog has 52 templates. Open Admin → Server eggs to search, inspect setup requirements, set bandwidth or export any of the 14 original Pterodactyl default egg files. Sysactyl uses its own fixed launch profiles. Several eggs need licensed server files uploaded over SFTP. See [the upstream license](LICENSE-PTERODACTYL.md).
+
 ## See the graphs
 
 Open **Admin → Panel health** after signing in as the owner. The first network rate appears after two readings. Open a server's **Performance** tab for container measurements. Each graph has its own detail page, an interval selector, keyboard inspection and a CSV download. History is kept in memory for up to one hour. [Connect a game server](GUIDE.md#17--monitor-live-resources).
@@ -112,8 +116,7 @@ Take an off-host backup first. Run `bash manage.sh update` in the original check
 From the original checkout, open the maintenance menu.
 
 ```bash
-cd ~/sysactyl
-bash manage.sh
+sudo bash /var/www/sysactyl/manage.sh
 ```
 
 | Command | Result |

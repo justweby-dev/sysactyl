@@ -11,9 +11,11 @@ guided=0
 upgrade=0
 profile=host
 require_host=0
+worker=''
 for arg in "$@"; do
   case "$arg" in
     --proxy) mode=proxy ;;
+    --worker=/*) worker=${arg#--worker=} ;;
     --private) profile=private ;;
     --public) profile=host; require_host=1 ;;
     --check) check=1 ;;
@@ -25,6 +27,12 @@ for arg in "$@"; do
     *) [[ -z "$domain" ]] || fail 'Give a single hostname.'; domain="$arg" ;;
   esac
 done
+if [[ -n "$worker" ]]; then
+  [[ -f "$worker" && ! -L "$worker" && ! -e .env && -z "$domain" && "$profile" == host && "$cloud" == 0 ]] || fail 'Use --worker=/absolute/path/to/worker.json on a dedicated VPS without a panel.'
+  domain=worker.internal
+elif [[ -f /var/lib/sysactyl-host/listener.json && ! -e .env ]]; then
+  fail 'Remote worker installed. Use a separate VPS for the panel.'
+fi
 if ((require_host)) && [[ "$profile" == private ]]; then fail 'Choose only one storage profile.'; fi
 if (( EUID != 0 && check == 0 )) && [[ -e .env && ! -r .env ]]; then
   exec sudo bash ./install.sh "$@"
@@ -39,7 +47,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in native/verify.sh export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in pterodactyl-eggs.json LICENSE-PTERODACTYL.md native/catalog.json native/peers.py native/verify.sh export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'
@@ -52,6 +60,7 @@ if ((check)); then echo 'Hostname, source and local configuration checks passed.
 if (( EUID != 0 )); then
   command -v sudo >/dev/null || fail 'Install using a VPS account with sudo privileges.'
   args=("$domain")
+  if [[ -n "$worker" ]]; then args=("--worker=$worker"); fi
   if [[ "$mode" == proxy ]]; then args+=(--proxy); fi
   if ((guided)); then args+=(--guided); fi
   if ((cloud)); then args+=(--cloud); fi
@@ -124,6 +133,15 @@ if ! (command -v docker >/dev/null && docker compose version >/dev/null 2>&1); t
 docker compose version >/dev/null || fail 'Install Docker Compose v2.'
 docker info >/dev/null || fail 'The Docker service must be running.'
 unset DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
+if [[ -n "$worker" ]]; then
+  source ./native/host.sh
+  check_host
+  docker build --tag sysactyl-native:local --file native/Dockerfile .
+  /usr/bin/python3 -EsB native/peers.py join "$worker"
+  install_host
+  echo '  Worker paired. Restrict private TCP 9443 to the panel, then verify this node under Admin > Native daemon.'
+  exit 0
+fi
 fresh=0
 if [[ ! -e .env ]]; then
   fresh=1
@@ -207,7 +225,7 @@ else
   echo 'Caddy will request HTTPS. Verify DNS and allow inbound TCP 80 and 443.'
 fi
 printf 'Open https://%s after HTTPS is active. Sign in as owner and change the password under Account.\n' "$domain"
-printf '\n  Guide        https://%s/guide\n  Manage       bash manage.sh\n  Integration  sudoedit .env\n' "$domain"
+printf '\n  Guide        https://%s/guide\n  Directory    %s\n  Manage       sudo bash %q/manage.sh\n  Integration  sudoedit %q/.env\n' "$domain" "$PWD" "$PWD" "$PWD"
 if command -v curl >/dev/null; then
   for attempt in {1..15}; do
     if curl -fs --max-time 2 -H "Host: $domain" http://127.0.0.1:3030/login >/dev/null; then

@@ -119,6 +119,18 @@ server = HTTPServer(('0.0.0.0', int(os.environ['PORT'])), Health)
 print('Listening on', os.environ['PORT'])
 server.serve_forever()
 """)
+    elif s['runtime']=='kit':
+        if s['kit']=='static':
+            (ROOT/'public').mkdir(exist_ok=True)
+            public=directory(['public'])
+            if not (ROOT/'public/index.html').exists():
+                put(public,'index.html',b'<!doctype html><title>Sysactyl</title><h1>Server online</h1>')
+            os.close(public)
+        elif s['kit']=='mumble':
+            write('murmur.ini',b'host=0.0.0.0\nport=64738\ndatabase=/data/mumble.sqlite\nusers=100\n')
+        elif s.get('eula') is True:
+            write('eula.txt',b'eula=true\n')
+            write('server.properties',b'server-port=25565\nonline-mode=true\nenable-rcon=false\n')
     elif s['runtime'] == 'paper':
         require(s.get('eula') is True, 'Confirm the Minecraft EULA first')
         if not (ROOT / 'server.jar').exists():
@@ -129,10 +141,18 @@ server.serve_forever()
     return {'disk': usage()}
 
 
+def checksum(path):
+    h=hashlib.sha256()
+    with path.open('rb') as source:
+        for chunk in iter(lambda:source.read(1024*1024),b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def archives(op, a):
     files = [p for p in BACKUPS.glob('*.tar.gz') if re.fullmatch(r'[0-9a-f]{24}\.tar\.gz', p.name)]
     if op == 'backups':
-        return {'items': sorted([{'id': p.name[:-7], 'bytes': p.stat().st_size,
+        return {'items': sorted([{'id': p.name[:-7], 'bytes': p.stat().st_size,'sealed':p.with_suffix('.sha256').is_file(),
                                   'at': int(p.stat().st_mtime * 1000)} for p in files],
                                 key=lambda i: -i['at'])}
     if op == 'backup':
@@ -147,6 +167,7 @@ def archives(op, a):
             with tarfile.open(temp, 'w:gz', compresslevel=2) as tar:
                 for child in ROOT.iterdir():
                     tar.add(child, arcname=child.name, filter=only_regular)
+            target.with_suffix('.sha256').write_text(checksum(temp))
             temp.rename(target)
         finally:
             temp.unlink(missing_ok=True)
@@ -156,8 +177,12 @@ def archives(op, a):
     require(path in files, 'Snapshot missing')
     if op == 'dropBackup':
         path.unlink()
+        path.with_suffix('.sha256').unlink(missing_ok=True)
         return {}
     require(op == 'restore')
+    marker=path.with_suffix('.sha256')
+    if marker.exists():
+        require(marker.read_text()==checksum(path),'Snapshot checksum mismatch. Restore cancelled before modifying any file.')
     # Materialize the complete replacement before moving any original data.
     temp = ROOT / ('.sx-restore-' + secrets.token_hex(12))
     old = temp / 'old'

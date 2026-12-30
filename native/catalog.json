@@ -1,0 +1,1089 @@
+{
+  "bungee": {
+    "nest": "Minecraft proxies",
+    "name": "Bungeecord",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "bungeecord.jar"
+    ],
+    "inside": 25577,
+    "entry": "bungeecord.jar",
+    "tip": "Upload bungeecord.jar for Java 21 and configure TCP 25577.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false,
+    "upstream": true
+  },
+  "forge": {
+    "nest": "Minecraft",
+    "name": "Forge Minecraft",
+    "image": "itzg/minecraft-server:java17",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Forge Minecraft 1.20.1 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "FORGE",
+      "VERSION": "1.20.1",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true,
+    "upstream": true
+  },
+  "sponge": {
+    "nest": "Minecraft",
+    "name": "Sponge (SpongeVanilla)",
+    "image": "eclipse-temurin:8-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Upload server.jar for Java 8 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": true,
+    "upstream": true
+  },
+  "vanilla": {
+    "nest": "Minecraft",
+    "name": "Vanilla Minecraft",
+    "image": "itzg/minecraft-server:java21",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Vanilla Minecraft 1.21.4 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "VANILLA",
+      "VERSION": "1.21.4",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true,
+    "upstream": true
+  },
+  "rust": {
+    "nest": "Rust",
+    "name": "Rust",
+    "image": "ghcr.io/pterodactyl/games:rust",
+    "cmd": [
+      "./RustDedicated",
+      "-batchmode",
+      "+server.port",
+      "{port}",
+      "+server.queryport",
+      "{extra1}",
+      "+server.identity",
+      "rust",
+      "+server.hostname",
+      "Sysactyl Rust"
+    ],
+    "inside": 28015,
+    "entry": "RustDedicated",
+    "tip": "Upload the Linux Rust dedicated server directory. Reserve two UDP allocations. RCON stays private.",
+    "ports": [
+      "udp",
+      "udp"
+    ],
+    "ram": 6,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "ark": {
+    "nest": "Source Engine",
+    "name": "Ark: Survival Evolved",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./ShooterGame/Binaries/Linux/ShooterGameServer",
+      "TheIsland?listen?Port={port}?QueryPort={extra2}?RCONEnabled=False",
+      "-server",
+      "-log"
+    ],
+    "inside": 7777,
+    "entry": "ShooterGame/Binaries/Linux/ShooterGameServer",
+    "tip": "Upload ARK dedicated server files. Needs adjacent game ports and a query port.",
+    "ports": [
+      "udp",
+      "udp",
+      "udp"
+    ],
+    "ram": 6,
+    "disk": 30,
+    "dynamic": true,
+    "upstream": true
+  },
+  "csgo": {
+    "nest": "Source Engine",
+    "name": "Counter-Strike: Global Offensive",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "csgo",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "de_dust2",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder csgo, initial map de_dust2. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "source": {
+    "nest": "Source Engine",
+    "name": "Custom Source Engine Game",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "custom",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "start",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder custom, initial map start. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "gmod": {
+    "nest": "Source Engine",
+    "name": "Garrys Mod",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "garrysmod",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "gm_flatgrass",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder garrysmod, initial map gm_flatgrass. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "insurgency": {
+    "nest": "Source Engine",
+    "name": "Insurgency",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "insurgency",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "sinjar",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder insurgency, initial map sinjar. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "tf2": {
+    "nest": "Source Engine",
+    "name": "Team Fortress 2",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "tf",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "cp_dustbowl",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder tf, initial map cp_dustbowl. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true,
+    "upstream": true
+  },
+  "css": {
+    "nest": "Source Engine",
+    "name": "Counter-Strike: Source",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "cstrike",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "de_dust2",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder cstrike, initial map de_dust2. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true
+  },
+  "dod": {
+    "nest": "Source Engine",
+    "name": "Day of Defeat: Source",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "dod",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "dod_anzio",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder dod, initial map dod_anzio. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true
+  },
+  "hl2dm": {
+    "nest": "Source Engine",
+    "name": "Half-Life 2 Deathmatch",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "hl2mp",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "dm_lockdown",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder hl2mp, initial map dm_lockdown. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true
+  },
+  "l4d2": {
+    "nest": "Source Engine",
+    "name": "Left 4 Dead 2",
+    "image": "ghcr.io/pterodactyl/games:source",
+    "cmd": [
+      "./srcds_run",
+      "-game",
+      "left4dead2",
+      "-console",
+      "-port",
+      "{port}",
+      "+ip",
+      "0.0.0.0",
+      "+map",
+      "c1m1_hotel",
+      "-strictportbind",
+      "-norestart"
+    ],
+    "inside": 27015,
+    "entry": "srcds_run",
+    "tip": "Upload the Linux dedicated server files via SFTP and make srcds_run executable. Game folder left4dead2, initial map c1m1_hotel. Configure any required token privately in game files.",
+    "ports": [
+      "both"
+    ],
+    "ram": 2,
+    "disk": 12,
+    "dynamic": true
+  },
+  "mumble": {
+    "nest": "Voice Servers",
+    "name": "Mumble Server",
+    "image": "ghcr.io/parkervcp/yolks:voice_mumble",
+    "cmd": [
+      "mumble-server",
+      "-fg",
+      "-ini",
+      "murmur.ini"
+    ],
+    "inside": 64738,
+    "entry": "murmur.ini",
+    "tip": "Generates a server configuration. Set your access policy before sharing.",
+    "ports": [
+      "both"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "auto": true,
+    "upstream": true
+  },
+  "ts3": {
+    "nest": "Voice Servers",
+    "name": "Teamspeak3 Server",
+    "image": "debian:bookworm-slim",
+    "cmd": [
+      "./ts3server",
+      "default_voice_port={port}",
+      "filetransfer_port={extra1}",
+      "query_ip=127.0.0.1"
+    ],
+    "inside": 9987,
+    "entry": "ts3server",
+    "tip": "Upload Linux TeamSpeak 3 files and complete the vendor license process. Needs one UDP and one TCP port.",
+    "ports": [
+      "udp",
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "dynamic": true,
+    "upstream": true
+  },
+  "purpur": {
+    "nest": "Minecraft",
+    "name": "Purpur",
+    "image": "itzg/minecraft-server:java21",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Purpur 1.21.4 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "PURPUR",
+      "VERSION": "1.21.4",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true
+  },
+  "fabric": {
+    "nest": "Minecraft",
+    "name": "Fabric",
+    "image": "itzg/minecraft-server:java21",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Fabric 1.21.4 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "FABRIC",
+      "VERSION": "1.21.4",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true
+  },
+  "neo": {
+    "nest": "Minecraft",
+    "name": "NeoForge",
+    "image": "itzg/minecraft-server:java21",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads NeoForge 1.21.4 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "NEOFORGE",
+      "VERSION": "1.21.4",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true
+  },
+  "spigot": {
+    "nest": "Minecraft",
+    "name": "Spigot",
+    "image": "itzg/minecraft-server:java17",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Spigot 1.20.4 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "SPIGOT",
+      "VERSION": "1.20.4",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true
+  },
+  "quilt": {
+    "nest": "Minecraft",
+    "name": "Quilt",
+    "image": "itzg/minecraft-server:java17",
+    "cmd": [],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Downloads Quilt 1.20.1 at first start. Read the Minecraft EULA.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "env": {
+      "TYPE": "QUILT",
+      "VERSION": "1.20.1",
+      "ENABLE_RCON": "false",
+      "EULA": "TRUE",
+      "MEMORY": "{heap}M"
+    },
+    "eula": true,
+    "auto": true
+  },
+  "folia": {
+    "nest": "Minecraft",
+    "name": "Folia",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "folia.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "folia.jar",
+    "tip": "Upload folia.jar for Java 21 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "pufferfish": {
+    "nest": "Minecraft",
+    "name": "Pufferfish",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "pufferfish.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "pufferfish.jar",
+    "tip": "Upload pufferfish.jar for Java 21 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "leaf": {
+    "nest": "Minecraft",
+    "name": "Leaf",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "leaf.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "leaf.jar",
+    "tip": "Upload leaf.jar for Java 21 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "mohist": {
+    "nest": "Minecraft",
+    "name": "Mohist",
+    "image": "eclipse-temurin:17-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "mohist.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "mohist.jar",
+    "tip": "Upload mohist.jar for Java 17 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "arclight": {
+    "nest": "Minecraft",
+    "name": "Arclight",
+    "image": "eclipse-temurin:17-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "arclight.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "arclight.jar",
+    "tip": "Upload arclight.jar for Java 17 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "craftbukkit": {
+    "nest": "Minecraft",
+    "name": "CraftBukkit",
+    "image": "eclipse-temurin:17-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "craftbukkit.jar",
+      "nogui"
+    ],
+    "inside": 25565,
+    "entry": "craftbukkit.jar",
+    "tip": "Upload craftbukkit.jar for Java 17 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 1,
+    "eula": true
+  },
+  "velocity": {
+    "nest": "Minecraft proxies",
+    "name": "Velocity",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "velocity.jar"
+    ],
+    "inside": 25577,
+    "entry": "velocity.jar",
+    "tip": "Upload velocity.jar for Java 21 and configure TCP 25577.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "waterfall": {
+    "nest": "Minecraft proxies",
+    "name": "Waterfall",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "waterfall.jar"
+    ],
+    "inside": 25577,
+    "entry": "waterfall.jar",
+    "tip": "Upload waterfall.jar for Java 21 and configure TCP 25577.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "flamecord": {
+    "nest": "Minecraft proxies",
+    "name": "FlameCord",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "flamecord.jar"
+    ],
+    "inside": 25577,
+    "entry": "flamecord.jar",
+    "tip": "Upload flamecord.jar for Java 21 and configure TCP 25577.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "geyser": {
+    "nest": "Minecraft proxies",
+    "name": "Geyser Standalone",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "geyser.jar"
+    ],
+    "inside": 19132,
+    "entry": "geyser.jar",
+    "tip": "Upload geyser.jar for Java 21 and configure TCP 19132.",
+    "ports": [
+      "udp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "java8": {
+    "nest": "Java",
+    "name": "Java 8 · custom JAR",
+    "image": "eclipse-temurin:8-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server.jar"
+    ],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Upload server.jar for Java 8 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "java11": {
+    "nest": "Java",
+    "name": "Java 11 · custom JAR",
+    "image": "eclipse-temurin:11-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server.jar"
+    ],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Upload server.jar for Java 11 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "java17": {
+    "nest": "Java",
+    "name": "Java 17 · custom JAR",
+    "image": "eclipse-temurin:17-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server.jar"
+    ],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Upload server.jar for Java 17 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "java25": {
+    "nest": "Java",
+    "name": "Java 25 · custom JAR",
+    "image": "eclipse-temurin:25-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server.jar"
+    ],
+    "inside": 25565,
+    "entry": "server.jar",
+    "tip": "Upload server.jar for Java 25 and configure TCP 25565.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  },
+  "node22": {
+    "nest": "Bots & workers",
+    "name": "Node.js 22 · bot",
+    "image": "node:22-bookworm-slim",
+    "cmd": [
+      "node",
+      "--",
+      "bot.js"
+    ],
+    "inside": 3000,
+    "entry": "bot.js",
+    "tip": "Upload bot.js and bundled dependencies. Put your credentials in a private file outside public web folders.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "node24": {
+    "nest": "Bots & workers",
+    "name": "Node.js 24 · bot",
+    "image": "node:24-bookworm-slim",
+    "cmd": [
+      "node",
+      "--",
+      "bot.js"
+    ],
+    "inside": 3000,
+    "entry": "bot.js",
+    "tip": "Upload bot.js and bundled dependencies. Put your credentials in a private file outside public web folders.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "py311": {
+    "nest": "Bots & workers",
+    "name": "Python 3.11 · bot",
+    "image": "python:3.11-slim-bookworm",
+    "cmd": [
+      "python3",
+      "-u",
+      "bot.py"
+    ],
+    "inside": 8000,
+    "entry": "bot.py",
+    "tip": "Upload bot.py with vendored dependencies. Keep all bot tokens private.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "py312": {
+    "nest": "Bots & workers",
+    "name": "Python 3.12 · bot",
+    "image": "python:3.12-slim-bookworm",
+    "cmd": [
+      "python3",
+      "-u",
+      "bot.py"
+    ],
+    "inside": 8000,
+    "entry": "bot.py",
+    "tip": "Upload bot.py with vendored dependencies. Keep all bot tokens private.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "py313": {
+    "nest": "Bots & workers",
+    "name": "Python 3.13 · bot",
+    "image": "python:3.13-slim-bookworm",
+    "cmd": [
+      "python3",
+      "-u",
+      "bot.py"
+    ],
+    "inside": 8000,
+    "entry": "bot.py",
+    "tip": "Upload bot.py with vendored dependencies. Keep all bot tokens private.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "static": {
+    "nest": "Web services",
+    "name": "Static website",
+    "image": "python:3.12-slim-bookworm",
+    "cmd": [
+      "python3",
+      "-m",
+      "http.server",
+      "8080",
+      "--directory",
+      "public"
+    ],
+    "inside": 8080,
+    "entry": "public/index.html",
+    "tip": "Serves the public folder over HTTP. Add HTTPS with a separate proxy. Use for previews.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "auto": true
+  },
+  "php83": {
+    "nest": "Web services",
+    "name": "PHP 8.3 · preview",
+    "image": "php:8.3-cli-bookworm",
+    "cmd": [
+      "php",
+      "-S",
+      "0.0.0.0:8080",
+      "-t",
+      "public"
+    ],
+    "inside": 8080,
+    "entry": "public/index.php",
+    "tip": "Upload public/index.php for a private development preview. The built-in PHP server is for testing only.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "hidden": true
+  },
+  "php84": {
+    "nest": "Web services",
+    "name": "PHP 8.4 · preview",
+    "image": "php:8.4-cli-bookworm",
+    "cmd": [
+      "php",
+      "-S",
+      "0.0.0.0:8080",
+      "-t",
+      "public"
+    ],
+    "inside": 8080,
+    "entry": "public/index.php",
+    "tip": "Upload public/index.php for a private development preview. The built-in PHP server is for testing only.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "hidden": true
+  },
+  "bun": {
+    "nest": "Bots & workers",
+    "name": "Bun · TypeScript",
+    "image": "oven/bun:1",
+    "cmd": [
+      "bun",
+      "run",
+      "main.ts"
+    ],
+    "inside": 3000,
+    "entry": "main.ts",
+    "tip": "Upload main.ts and dependencies. Listen on PORT.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "ts": {
+    "nest": "Bots & workers",
+    "name": "Node.js 24 · TypeScript",
+    "image": "node:24-bookworm-slim",
+    "cmd": [
+      "node",
+      "--",
+      "main.ts"
+    ],
+    "inside": 3000,
+    "entry": "main.ts",
+    "tip": "Upload a main.ts entry using erasable types and bundled dependencies.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1
+  },
+  "go": {
+    "nest": "Applications",
+    "name": "Linux binary · Go or Rust",
+    "image": "debian:bookworm-slim",
+    "cmd": [
+      "./server"
+    ],
+    "inside": 8080,
+    "entry": "server",
+    "tip": "Supply a compatible executable named server via SFTP. It must listen on PORT.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "hidden": true
+  },
+  "lavalink": {
+    "nest": "Audio services",
+    "name": "Lavalink 4",
+    "image": "eclipse-temurin:21-jre",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "Lavalink.jar"
+    ],
+    "inside": 2333,
+    "entry": "Lavalink.jar",
+    "tip": "Upload Lavalink.jar and application.yml. Set a unique password and listen on TCP 2333.",
+    "ports": [
+      "tcp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "eula": false
+  }
+}

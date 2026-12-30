@@ -95,6 +95,10 @@ case "${action:-1}" in
     fi
     compose up -d --no-deps --force-recreate app
     echo '  Cloud preference saved. Existing balances and order history have been kept.' ;;
+  pair)
+    ((protected)) || { echo 'Pairing requires protected installation.'; exit 1; }
+    [[ $# == 3 ]] || { echo 'Usage: sudo bash manage.sh pair NODE_ID PRIVATE_IPV4'; exit 1; }
+    "${admin[@]}" /usr/bin/python3 -EsB /opt/sysactyl-host/peers.py pair "$2" "$3" ;;
   10|verify) "${admin[@]}" bash native/verify.sh "${2:-}" ;;
   0|exit) exit 0 ;;
   *) echo 'Choose status, backup, update, restart, logs or resume.'; exit 1 ;;

@@ -1,8 +1,25 @@
 'use strict'
-;(()=>{
-
- const area=document.querySelector('[data-native]')
- if(!area)return
+;document.querySelectorAll('[data-egg-selector]').forEach(select=>{
+ const form=select.form
+ function update(){
+   const {ram,disk,note,eula,ports,transport}=select.selectedOptions[0].dataset
+   form.querySelector('[data-egg-summary]').textContent=note+' · '+ram+' GiB RAM / '+disk+' GiB disk minimum · '+ports+' port(s) · '+transport
+   for(const [key,value] of Object.entries({ram,disk})){
+     const field=form.elements[key]
+     field.min=value
+     if(+field.value<+value)field.value=value
+   }
+   const agreement=form.querySelector('[data-agreement]')
+   if(agreement){
+     agreement.hidden=eula!=='yes'
+     form.elements.eula.required=!agreement.hidden
+     form.elements.eula.checked=false
+   }
+ }
+ select.addEventListener('change',update)
+ update()
+})
+;document.querySelectorAll('[data-native]').forEach(area=>{
  const {native:id,tool}=area.dataset
  const $=sel=>area.querySelector(sel)
  const notice=$('[data-feedback]')
@@ -51,8 +68,12 @@
  const child=name=>path?path+'/'+name:name
  async function refresh(){
    if(tool==='health'){
-     const r=await run('health')
-     return 'Connected · Docker '+r.version+(r.protected?' · Kernel quotas and firewall active · '+(r.reservable/1073741824).toFixed(1)+' GiB available for new plans':' · Private mode')
+     const r=await run('health',area.dataset.worker?{worker:area.dataset.worker}:{})
+     return 'Connected · Docker '+r.version+(r.sandbox?' · gVisor required':'')+(r.protected?' · Kernel quotas and firewall active · '+(r.reservable/1073741824).toFixed(1)+' GiB available for new plans':' · Private mode')
+   }
+   if(tool==='traffic'){
+     const r=await run('traffic')
+     return r.mbps+' Mbps each way · Upload dropped '+size(r.upload)+' · Download dropped '+size(r.download)
    }
    if(tool==='console'){
      const {status,text,exit}=await run('logs')
@@ -76,7 +97,7 @@
          await refresh()
          return op==='restore'?'Snapshot restored. Start the server when ready.':'Snapshot deleted.'
        }
-       row(date(b.at),size(b.bytes),[button('Restore',()=>manage('restore')),button('Delete',()=>manage('dropBackup'))])
+       row(date(b.at),size(b.bytes)+(b.sealed?' · SHA-256 checked on restore':' · Legacy archive'),[button('Restore',()=>manage('restore')),button('Delete',()=>manage('dropBackup'))])
      }
    }else if(tool==='files'){
      const {items}=await run('list',{path})
@@ -193,4 +214,4 @@
    },3000)
  }
 
-})()
+})
