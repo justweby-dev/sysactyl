@@ -30,7 +30,7 @@ const date=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC'
 const many=(list,fn,blank='Nothing here yet.')=>list.map(fn).join('')||empty(blank)
 const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><strong>${esc(value)}</strong></section>`
 const badge=s=>`<em>${esc(s)}</em>`
-const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=10"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
+const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=11"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
 const otpInput=(required=true)=>input('code','Authenticator code'+(required?'':' · if enabled'),'','text','inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"'+(required?' required':''))
 function signIn(c,create,mfa){
@@ -72,6 +72,7 @@ const menu={
 const subpages={ticket:'support',new:'support',user:'users',create:'users'}
 
 
+const transport=p=>p==='both'?'TCP + UDP':(p||'tcp').toUpperCase()
 function serverTools(tab,v,j,endpoint,own){
  const spec=JSON.parse(j.spec),definition=kits[spec.kit]
  const buttons=(...actions)=>up(...actions.map(([op,label,cls])=>`<button type="button" class="${cls||''}" data-operation="${op}">${label}</button>`))
@@ -83,7 +84,7 @@ function serverTools(tab,v,j,endpoint,own){
    <pre role="log" aria-live="off" data-output tabindex="0">Reading output…</pre>
    <form data-command><label>Server input<input name="line" maxlength="512" required placeholder="Send a command to the running process" autocomplete="off"></label><button class="primary">Send</button></form>
    <small>Output refreshes every 3 seconds. Input goes to the server process. ${spec.runtime==='node'?'The starter accepts status and stop.':''}</small></section>`+
-   box('Connection',row(endpoint,'TCP · Server #'+v.id,link('/servers/'+v.id+'/network','Network'))))
+   box('Connection',row(endpoint,transport(definition?.ports[0])+' · Server #'+v.id,link('/servers/'+v.id+'/network','Network'))))
  if(tab==='files')return shell(box('File manager',`<div class="native-head"><code data-path>/</code>${buttons(['up','Parent folder'],['mkdir','New folder'],['new','New file'],['reload','Refresh'])}</div>
    <label>Upload a file up to 16 MiB<input type="file" data-upload></label>
    <div data-list></div>`)+`<section data-edit hidden><h2 data-title></h2>
@@ -97,7 +98,7 @@ function serverTools(tab,v,j,endpoint,own){
  if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days and allow metrics, start, stop and restart for this server.')+
    (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
    `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. Replace metrics with start, stop or restart for power actions.</small>`))
- return shell(pair(box('Startup',row('Runtime',definition?.name||runtimeTypes[spec.runtime])+(definition?empty(definition.tip):'')+row('Entry file',spec.entry)+row('Container port',String(spec.inside))+
+ return shell(pair(box('Startup',row('Runtime',definition?.name||runtimeTypes[spec.runtime])+(definition?empty(definition.tip):'')+row('Entry file',spec.entry)+row('Container port',String(definition?.dynamic?spec.port:spec.inside))+
    row('Restart policy',spec.restart?(spec.guarded?'Resume on boot · up to 5 failure retries':'Unless stopped'):'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
    link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+(spec.guarded?row('Bandwidth',(spec.mbps||100)+' Mbps per direction'):'')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
 }
@@ -151,7 +152,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
           row('Storage protection',native.guarded?'Hard limit on server data and snapshots':'Private mode · periodic checks')+row('Control channel','Private Unix socket')+row('Available ports',String(local?.ports.filter(a=>!a.server).length||0),link('/nodes','Manage nodes'))),
      box('Provisioning',native.enabled&&nodes.length?act('nativeSettings','Save deployment settings',
        select('node','This VPS',opts,opt.node)+toggle('auto','Automatically approve customer requests',!!opt.auto)+toggle('paused','Pause deployments',!!opt.paused)+
-       empty('Only select a node on this machine. Enabling automatic approval lets customers run code on this VPS.')):link('/nodes/new','Create a node'))))
+       empty('Select this machine as the local node. Automatic approval lets customers run code on available public workers.')):link('/nodes/new','Create a node'))))
  }
  if(page==='templates'){
    const allEggs=native.templates()
@@ -160,9 +161,9 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
      const t=allEggs.find(t=>String(t.id)===id)
      notFound(t&&!part)
      const kit=kits[t.kit],original=originals[t.kit]
-     return cab(t.name,up(link('/templates','All eggs'),link('/request','New server'))+
+     return cab(t.name,up(link('/templates','All eggs'),t.enabled?link('/request?egg='+t.id,'Deploy this egg','primary'):'')+
        pair(box('Deployment',row('Nest',t.nest)+row('Setup',mode(t))+row('Runtime',kit?.image||runtimeTypes[t.runtime])+
-        row('Entry',t.entry)+row('Transport',(kit?.ports||['tcp']).join(' + ').toUpperCase())+
+        row('Entry',t.entry)+row('Transport',(kit?.ports||['tcp']).map(transport).join(', '))+
         row('Minimum plan',(kit?.ram||(t.runtime==='paper'?2:1))+' GiB RAM · '+(kit?.disk||1)+' GiB disk')+
         empty(kit?.tip||'Built-in Sysactyl runtime.')),
         box('Access & limits',row('Status',t.enabled?'Available':'Disabled',act('template',t.enabled?'Disable':'Enable','',{id:t.id},''))+
@@ -299,9 +300,10 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
     const available=native.templates().filter(t=>t.enabled)
     const workers=native.choices(owner)
     const fields=input('name','Server name')+select('node','Deployment node',workers.map(n=>[n.id,n.v[0]+' · '+n.v[1]]),native.settings().node)+
-      '<label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
+      '<label data-egg-search hidden>Find an egg<input type="search" placeholder="Search games, bots or runtimes" maxlength="80" autocomplete="off"></label><label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
         const kit=kits[t.kit]
-        return `<option value="${t.id}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).join(', ').toUpperCase())}">${esc(t.nest+' · '+t.name)}</option>`
+        const method=(kit?!kit.auto:t.runtime==='jar')?'Upload files':'Auto install'
+        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name+' · '+t.nest+' · '+method)}</option>`
       }).join('')+'</select></label><p data-egg-summary aria-live="polite"></p>'+
       pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
       (available.some(t=>t.runtime==='paper'||kits[t.kit]?.eula)?'<div data-agreement><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Minecraft servers, I have read and agree to the Minecraft EULA',false)+'</div>':'')
@@ -322,7 +324,12 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    if(v.uid===uid&&(!local||['jar','paper'].includes(JSON.parse(local.plan).runtime)))nav.push([root+'/players','Players'])
    if(hasNative)nav.splice(1,0,...nativeTabs.map(t=>[root+'/'+t,({api:'API',sftp:'SFTP'})[t]||t[0].toUpperCase()+t.slice(1)]))
    const switcher=v.state==='Ready'?tabs(nav,part==='metrics'?root+'/metrics':path):''
-   const network=fleet().flatMap(n=>n.ports.filter(a=>a.server===id).map(a=>row(NodeKit.endpoint(a),n.v[0])))
+   const deployed=local?.spec?JSON.parse(local.spec):null
+   const network=fleet().flatMap(n=>n.ports.filter(a=>a.server===id).map(a=>{
+     const kit=kits[deployed?.kit],offset=a.port-(deployed?.port||0)
+     const info=deployed?' · '+transport(kit?.ports[offset])+' · Container '+(kit?.dynamic?a.port:deployed.inside+offset):''
+     return row(NodeKit.endpoint(a),n.v[0]+info)
+   }))
    if(nativeTabs.includes(part)){
      const addr=fleet().flatMap(n=>n.ports).find(a=>a.server===id)
      return cab(v.name,switcher+serverTools(part,v,local,addr?NodeKit.endpoint(addr):'Unassigned',v.uid===uid))

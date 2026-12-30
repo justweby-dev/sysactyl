@@ -1,9 +1,22 @@
 'use strict'
 ;document.querySelectorAll('[data-egg-selector]').forEach(select=>{
- const form=select.form
+ const form=select.form,search=form.querySelector('[data-egg-search]'),summary=form.querySelector('[data-egg-summary]')
+ const options=[...select.options],submit=form.querySelector('button[type="submit"],button:not([type])')
+ search.hidden=false
+ const filter=()=>{
+   const q=search.querySelector('input').value.trim().toLowerCase()
+   const before=select.value
+   const matches=options.filter(x=>x.textContent.toLowerCase().includes(q))
+   select.replaceChildren(...matches)
+   if(matches.some(x=>x.value===before))select.value=before
+   submit.disabled=!matches.length
+   if(!matches.length)summary.textContent='No matching eggs. Try a game name or clear the filter.'
+   else update()
+ }
+ search.querySelector('input').addEventListener('input',filter)
  function update(){
-   const {ram,disk,note,eula,ports,transport}=select.selectedOptions[0].dataset
-   form.querySelector('[data-egg-summary]').textContent=note+' · '+ram+' GiB RAM / '+disk+' GiB disk minimum · '+ports+' port(s) · '+transport
+   const {ram,disk,note,eula,ports,transport,method}=select.selectedOptions[0].dataset
+   summary.textContent=method+' · '+note+' · '+ram+' GiB RAM / '+disk+' GiB disk minimum · '+ports+(ports==='1'?' port':' consecutive ports')+' · '+transport
    for(const [key,value] of Object.entries({ram,disk})){
      const field=form.elements[key]
      field.min=value

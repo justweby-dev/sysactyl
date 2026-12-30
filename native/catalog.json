@@ -1085,5 +1085,279 @@
     "ram": 1,
     "disk": 1,
     "eula": false
+  },
+  "bedrock": {
+    "nest": "Minecraft",
+    "name": "Minecraft Bedrock · RakNet",
+    "entry": "bedrock_server",
+    "cmd": [],
+    "inside": 19132,
+    "ports": [
+      "udp"
+    ],
+    "ram": 2,
+    "disk": 4,
+    "tip": "Downloads the Bedrock dedicated server. Uses one IPv4 UDP port and RakNet. Requires a compatible client and the Minecraft EULA.",
+    "image": "itzg/minecraft-bedrock-server:latest",
+    "auto": true,
+    "eula": true,
+    "env": {
+      "TRANSPORT": "raknet",
+      "EULA": "TRUE",
+      "SERVER_PORT": "19132",
+      "SERVER_PORT_V6": "19133",
+      "ENABLE_LAN_VISIBILITY": "false"
+    }
+  },
+  "terraria": {
+    "nest": "Terraria",
+    "name": "Terraria Vanilla",
+    "entry": "TerrariaServer.bin.x86_64",
+    "cmd": [
+      "./TerrariaServer.bin.x86_64",
+      "-port",
+      "{port}",
+      "-world",
+      "/data/world.wld",
+      "-autocreate",
+      "1",
+      "-maxplayers",
+      "8"
+    ],
+    "inside": 7777,
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 3,
+    "tip": "Upload the Linux Terraria server files. Make TerrariaServer.bin.x86_64 executable. Creates a small world if world.wld is absent.",
+    "image": "ghcr.io/parkervcp/yolks:debian",
+    "dynamic": true
+  },
+  "tshock": {
+    "nest": "Terraria",
+    "name": "Terraria · TShock",
+    "entry": "TShock.Server",
+    "cmd": [
+      "./TShock.Server",
+      "-ip",
+      "0.0.0.0",
+      "-port",
+      "{port}",
+      "-world",
+      "/data/world.wld",
+      "-autocreate",
+      "1"
+    ],
+    "inside": 7777,
+    "ports": [
+      "tcp"
+    ],
+    "ram": 2,
+    "disk": 4,
+    "tip": "Upload a Linux TShock release built for .NET 6. Mark TShock.Server executable and complete in-game setup.",
+    "image": "ghcr.io/parkervcp/yolks:dotnet_6",
+    "dynamic": true
+  },
+  "factorio": {
+    "nest": "Simulation",
+    "name": "Factorio",
+    "entry": "bin/x64/factorio",
+    "cmd": [
+      "./bin/x64/factorio",
+      "--start-server",
+      "/data/saves/world.zip",
+      "--port",
+      "{port}"
+    ],
+    "inside": 34197,
+    "ports": [
+      "udp"
+    ],
+    "ram": 2,
+    "disk": 5,
+    "tip": "Upload the Linux headless build, make bin/x64/factorio executable and provide a matching save at saves/world.zip.",
+    "image": "ghcr.io/parkervcp/yolks:debian",
+    "dynamic": true
+  },
+  "mindustry": {
+    "nest": "Simulation",
+    "name": "Mindustry",
+    "entry": "server-release.jar",
+    "cmd": [
+      "java",
+      "-Xms128M",
+      "-Xmx{heap}M",
+      "-jar",
+      "server-release.jar"
+    ],
+    "inside": 6567,
+    "ports": [
+      "both"
+    ],
+    "ram": 1,
+    "disk": 2,
+    "tip": "Upload the server JAR. Set the in-game port to 6567 and use host in Console to launch a map.",
+    "image": "eclipse-temurin:25-jre"
+  },
+  "openttd": {
+    "nest": "Simulation",
+    "name": "OpenTTD",
+    "entry": "openttd",
+    "cmd": [
+      "./openttd",
+      "-D",
+      "0.0.0.0:{port}",
+      "-c",
+      "/data/openttd.cfg"
+    ],
+    "inside": 3979,
+    "ports": [
+      "both"
+    ],
+    "ram": 1,
+    "disk": 2,
+    "tip": "Upload an executable Linux dedicated build, base graphics and openttd.cfg. Configure a server password before opening access.",
+    "image": "ghcr.io/parkervcp/yolks:debian",
+    "dynamic": true
+  },
+  "teeworlds": {
+    "nest": "Arena",
+    "name": "Teeworlds",
+    "entry": "teeworlds_srv",
+    "cmd": [
+      "./teeworlds_srv",
+      "-f",
+      "server.cfg"
+    ],
+    "inside": 8303,
+    "ports": [
+      "udp"
+    ],
+    "ram": 1,
+    "disk": 1,
+    "tip": "Upload teeworlds_srv, maps, data and server.cfg with sv_port 8303. Give the executable run permission.",
+    "image": "ghcr.io/parkervcp/yolks:debian"
+  },
+  "luanti": {
+    "nest": "Sandbox",
+    "name": "Minetest · Luanti",
+    "entry": "minetest",
+    "cmd": [
+      "minetest",
+      "--server",
+      "--port",
+      "{port}",
+      "--gameid",
+      "minetest",
+      "--world",
+      "/data/world",
+      "--config",
+      "/data/minetest.conf"
+    ],
+    "inside": 30000,
+    "ports": [
+      "udp"
+    ],
+    "ram": 2,
+    "disk": 4,
+    "tip": "Install Minetest Game in .minetest/games/minetest and upload minetest.conf. The selected runtime provides the server command.",
+    "image": "ghcr.io/parkervcp/games:minetest",
+    "dynamic": true
+  },
+  "vintage": {
+    "nest": "Sandbox",
+    "name": "Vintage Story",
+    "entry": "VintagestoryServer",
+    "cmd": [
+      "./VintagestoryServer",
+      "--dataPath",
+      "/data/state",
+      "--port={port}",
+      "--maxclients=12"
+    ],
+    "inside": 42420,
+    "ports": [
+      "tcp"
+    ],
+    "ram": 4,
+    "disk": 8,
+    "tip": "Upload a licensed Linux release compatible with .NET 10. Mark VintagestoryServer executable. Server state is kept in state/.",
+    "image": "ghcr.io/pelican-eggs/yolks:dotnet_10",
+    "dynamic": true
+  },
+  "fivem": {
+    "nest": "Roleplay",
+    "name": "FiveM · Linux",
+    "entry": "alpine/opt/cfx-server/FXServer",
+    "cmd": [
+      "/data/alpine/opt/cfx-server/ld-musl-x86_64.so.1",
+      "--library-path",
+      "/data/alpine/usr/lib/v8:/data/alpine/lib:/data/alpine/usr/lib",
+      "--",
+      "/data/alpine/opt/cfx-server/FXServer",
+      "+set",
+      "citizen_dir",
+      "/data/alpine/opt/cfx-server/citizen/",
+      "+exec",
+      "server.cfg"
+    ],
+    "inside": 30120,
+    "ports": [
+      "both"
+    ],
+    "ram": 4,
+    "disk": 12,
+    "tip": "Upload Linux artifacts with permissions preserved, resources and a private server.cfg containing your Cfx.re key and TCP/UDP endpoints on 30120. Keep credentials out of startup arguments.",
+    "image": "ghcr.io/parkervcp/yolks:debian"
+  },
+  "palworld": {
+    "nest": "Survival",
+    "name": "Palworld",
+    "entry": "Pal/Binaries/Linux/PalServer-Linux-Shipping",
+    "cmd": [
+      "./Pal/Binaries/Linux/PalServer-Linux-Shipping",
+      "Pal",
+      "-port={port}",
+      "-publicport={port}",
+      "-players=8",
+      "-useperfthreads"
+    ],
+    "inside": 8211,
+    "ports": [
+      "udp"
+    ],
+    "ram": 16,
+    "disk": 32,
+    "tip": "Upload the Linux dedicated server with executable permissions. Configure PalWorldSettings.ini in Pal/Saved/Config/LinuxServer. Check Steam connectivity on the worker.",
+    "image": "ghcr.io/parkervcp/steamcmd:debian",
+    "dynamic": true
+  },
+  "sevendays": {
+    "nest": "Survival",
+    "name": "7 Days to Die",
+    "entry": "7DaysToDieServer.x86_64",
+    "cmd": [
+      "./7DaysToDieServer.x86_64",
+      "-configfile=serverconfig.xml",
+      "-batchmode",
+      "-nographics",
+      "-dedicated",
+      "-ServerPort={port}",
+      "-logfile",
+      "-"
+    ],
+    "inside": 26900,
+    "ports": [
+      "both",
+      "udp",
+      "udp",
+      "udp"
+    ],
+    "ram": 8,
+    "disk": 24,
+    "tip": "Provide the executable Linux dedicated server and serverconfig.xml. Reserve four consecutive ports. Check Steam connectivity before enabling public registration.",
+    "image": "ghcr.io/parkervcp/steamcmd:debian",
+    "dynamic": true
   }
 }

@@ -22,7 +22,9 @@ check_host(){
   fi
   [[ "$(docker info --format '{{.SecurityOptions}}')" == *seccomp* ]] || fail 'Enable the default Docker seccomp policy before installing.'
   if [[ -n "$(docker volume ls -q --filter label=lol.swyve.sysactyl)" ]]; then
-    fail 'Existing private-mode server volumes found. Migrate the game files to a fresh host first. No files were modified.'
+    if [[ "${1:-}" != migrate ]] && ! { [[ -f .env ]] && grep -Eq '^SYSACTYL_DATA_VOLUME=sysactyl_protected_[a-f0-9]{16}$' .env; }; then
+      fail 'Private-mode volumes found. Use manage.sh migrate or a fresh VPS. No files were modified.'
+    fi
   fi
   echo '  Checking host mounts, cgroup limits and the dedicated tenant firewall.'
   /usr/bin/python3 -EsB native/isolation.py --check || fail 'Host isolation requirements failed. Do not enable customer hosting.'

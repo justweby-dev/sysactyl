@@ -71,7 +71,7 @@ def put(fd, name, data, replace=False):
 
 
 def paper(version):
-    headers = {'User-Agent': 'Sysactyl/0.6 (https://github.com/justweby-dev/sysactyl)'}
+    headers = {'User-Agent': 'Sysactyl/1.0-rc (https://github.com/justweby-dev/sysactyl)'}
     def fetch(url, limit):
         require(re.fullmatch(r'https://(?:fill|fill-data)\.papermc\.io/[^?#]+', url), 'Untrusted Paper source')
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=50) as res:
@@ -128,7 +128,7 @@ server.serve_forever()
             os.close(public)
         elif s['kit']=='mumble':
             write('murmur.ini',b'host=0.0.0.0\nport=64738\ndatabase=/data/mumble.sqlite\nusers=100\n')
-        elif s.get('eula') is True:
+        elif s.get('eula') is True and s['kit']!='bedrock':
             write('eula.txt',b'eula=true\n')
             write('server.properties',b'server-port=25565\nonline-mode=true\nenable-rcon=false\n')
     elif s['runtime'] == 'paper':

@@ -47,7 +47,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in pterodactyl-eggs.json LICENSE-PTERODACTYL.md native/catalog.json native/peers.py native/verify.sh export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in native/migrate.py native/migration_data.py native/offsite.sh native/operations.sh native/sysactyl-offsite.service native/sysactyl-offsite.timer pterodactyl-eggs.json LICENSE-PTERODACTYL.md native/catalog.json native/peers.py native/verify.sh export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'
@@ -132,7 +132,7 @@ install_engine(){
 if ! (command -v docker >/dev/null && docker compose version >/dev/null 2>&1); then install_engine; fi
 docker compose version >/dev/null || fail 'Install Docker Compose v2.'
 docker info >/dev/null || fail 'The Docker service must be running.'
-unset DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
+unset SYSACTYL_DATA_VOLUME DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
 if [[ -n "$worker" ]]; then
   source ./native/host.sh
   check_host

@@ -92,7 +92,7 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await a.send('/signup',{name:'first',password:secret})
  await b.send('/signup',{name:'second',password:secret})
  assert.equal(Object.keys(originals).length,14)
- assert.match(await o.send('/templates'),/52 of 52/)
+ assert.match(await o.send('/templates'),/64 of 64/)
  assert.match(await o.send('/templates/3'),/Download JSON/)
  for(const [id,item] of Object.entries(originals)){
    assert.ok(id==='paper'||kits[id]?.upstream)
@@ -293,6 +293,10 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   await owner.send('/engine',null,303)
   await owner.act(request,403)
   await enroll(owner,password)
+  run('sudo','-n','bash','manage.sh','pair','2','127.0.0.1')
+  for(const [path,uid] of [['ipc/peer-2.json',1000],['worker-2.json',0]]){
+    assert.equal(run('sudo','-n','stat','-c','%u:%a','/var/lib/sysactyl-host/'+path).trim(),uid+':400')
+  }
   run('sudo','-n','systemctl','start','sysactyl-backup.service')
   assert.equal(run('sudo','-n','systemctl','is-active','sysactyl-backup.timer').trim(),'active')
   assert.match(run('bash','manage.sh','verify','--local'),/Database integrity, staff enrollment/)
@@ -479,7 +483,7 @@ for key,k in agent.KITS.items():
     assert not k.get('auto') or k.get('env') or key in ('mumble','static')
 print(len(agent.KITS))
 `
- assert.equal(Number(execFileSync('python3',['-c',script])),48)
+ assert.equal(Number(execFileSync('python3',['-c',script])),60)
 })
 
 test('Concurrent panel reads on a disposable loopback installation',{timeout:90000},async t=>{
@@ -505,4 +509,112 @@ test('Concurrent panel reads on a disposable loopback installation',{timeout:900
   samples.sort((a,b)=>a-b)
   assert.equal(samples.length,1536)
   t.diagnostic(samples.length+' authenticated page requests, 24 concurrent, '+Math.round(samples.length*1000/duration)+' requests/s, p95 '+Math.ceil(samples[Math.floor(.95*samples.length)])+' ms')
+})
+
+test('Offline migration verifies copies, rejects unsafe entries and keeps the old database intact',()=>{
+ const script=`
+import sqlite3,sys,json,tempfile
+from pathlib import Path
+sys.path.insert(0,'native')
+from migration_data import clone,plan,convert
+with tempfile.TemporaryDirectory() as folder:
+    base=Path(folder)
+    old,new=base/'old',base/'new'
+    old.mkdir()
+    new.mkdir()
+    db=sqlite3.connect(old/'sysactyl.sqlite')
+    db.executescript("""
+    CREATE TABLE native_jobs(sid INTEGER,phase TEXT,node TEXT,spec TEXT,error TEXT,updated INTEGER);
+    CREATE TABLE servers(id INTEGER,state TEXT,ref TEXT,ram INTEGER,disk INTEGER);
+    CREATE TABLE users(id INTEGER,role TEXT);
+    CREATE TABLE audit(uid INTEGER,info TEXT,ts INTEGER);
+    CREATE TABLE native_settings(id INTEGER,node TEXT,paused INTEGER,auto INTEGER);
+    CREATE TABLE sessions(key TEXT);
+    CREATE TABLE native_tokens(hash TEXT);
+    INSERT INTO users VALUES(1,'Owner');
+    INSERT INTO native_settings VALUES(1,'8',1,1);
+    INSERT INTO sessions VALUES('session');
+    INSERT INTO native_tokens VALUES('token');
+    """)
+    spec={'key':'a'*32,'disk':1,'ram':2,'ip':'127.0.0.1','port':29876}
+    db.execute("INSERT INTO native_jobs VALUES(1,'Ready','8',?,'',0)",(json.dumps(spec),))
+    db.execute("INSERT INTO servers VALUES(1,'Ready',?,2,1)",('native-'+spec['key'],))
+    db.commit()
+    expected=plan(db)
+    db.close()
+    (old/'world').mkdir()
+    (old/'world'/'level.dat').write_bytes(b'verify me')
+    clone(old,new)
+    assert (new/'world'/'level.dat').read_bytes()==b'verify me'
+    db=sqlite3.connect(new/'sysactyl.sqlite')
+    try:
+        convert(db,expected,{'1':'bad'})
+        raise AssertionError()
+    except ValueError:
+        assert plan(db)==expected
+    convert(db,expected,{'1':'b'*32})
+    phase,raw=db.execute('SELECT phase,spec FROM native_jobs').fetchone()
+    changed=json.loads(raw)
+    assert phase=='Waiting' and changed['guarded'] and changed['migrated'] and changed['port']==29876
+    assert db.execute('SELECT state FROM servers').fetchone()==('Queued',)
+    assert not db.execute('SELECT * FROM sessions').fetchall()
+    assert not db.execute('SELECT * FROM native_tokens').fetchall()
+    assert plan(sqlite3.connect(old/'sysactyl.sqlite'))==expected
+    links,copy=base/'links',base/'copy'
+    links.mkdir()
+    copy.mkdir()
+    (links/'bad').symlink_to(old)
+    try:
+        clone(links,copy)
+        raise AssertionError()
+    except ValueError:
+        pass
+`
+ execFileSync('python3',['-c',script])
+})
+
+test('Dedicated conversion · migrate a stopped container, its snapshot and its live database copy',{
+ skip:!(real&&process.env.SYSACTYL_UPGRADE_TEST==='1'&&process.env.GITHUB_ACTIONS==='true'&&
+        process.env.RUNNER_ENVIRONMENT==='github-hosted'&&process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&
+        process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main'),
+ timeout:480000
+},async()=>{
+  const run=(...args)=>execFileSync(args[0],args.slice(1),{encoding:'utf8',stdio:'pipe',timeout:230000,maxBuffer:16*1024*1024})
+  assert.equal(run('docker','volume','ls','-q','--filter','label=com.docker.compose.project=sysactyl').trim(),'')
+  if(!run('sh','-c','command -v nft || true')){
+    run('sudo','-n','apt-get','update','-qq')
+    run('sudo','-n','apt-get','--no-remove','install','-y','nftables')
+  }
+  const domain='cloud.example.com'
+  const initial=run('sudo','-n','bash','install.sh',domain,'--proxy','--private')
+  const account=client(3030,'https://'+domain)
+  const password=initial.match(/Initial password: (\w+)/)?.[1]
+  assert.ok(password)
+  await account.login(password)
+  await account.act(request)
+  await until(async()=>/Open console/.test(await account.send('/servers/1')),160)
+  await account.node('write',{path:'world.txt',data:Buffer.from('persistent game data').toString('base64')})
+  await account.node('stop')
+  await account.node('backup')
+  const snapshot=(await account.node('backups')).items[0].id
+  const old=run('docker','volume','ls','-q','--filter','label=lol.swyve.sysactyl').trim().split('\n')
+  assert.equal(old.length,2)
+  try{
+    execFileSync('script',['--quiet','--return','--command','sudo -n bash manage.sh migrate','/dev/null'],{
+      encoding:'utf8',input:'MIGRATE\n',timeout:235000,maxBuffer:16*1024*1024,stdio:'pipe'})
+  }catch(e){
+    const lines=String(e.stdout).split('\n').filter(v=>/Error|failed|Failed|cannot|requires|Migration record|Copying|Traceback|insufficient|unexpected|[.]py", line|offline|Expected|Missing|mismatch|in use|volume.*first|\.sh: line/.test(v))
+    throw Error('Migration step failed. '+lines.filter(v=>!/password|token|secret|key=/i.test(v)).slice(-7).map(v=>v.slice(0,210)).join(' '))
+  }
+  const fresh=client(3030,'https://'+domain)
+  await fresh.login(password)
+  await enroll(fresh,password)
+  assert.equal((await fresh.node('health',{},200,'node')).protected,true)
+  await until(async()=>/Open console/.test(await fresh.send('/servers/1')),100)
+  assert.equal(Buffer.from((await fresh.node('read',{path:'world.txt'})).data,'base64').toString(),'persistent game data')
+  assert.equal((await fresh.node('backups')).items[0].id,snapshot)
+  assert.equal((await fresh.node('metrics')).status,'stopped')
+  await fresh.node('start')
+  await until(async()=> (await fresh.node('metrics')).status==='running')
+  for(const item of [...old,'sysactyl_app_data'])assert.equal(run('docker','volume','inspect','--format','{{.Name}}',item).trim(),item)
 })

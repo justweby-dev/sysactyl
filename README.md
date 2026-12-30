@@ -4,7 +4,7 @@
 
 **A standalone game and application panel for Linux.** Give players a place to request a server, spend hosting credits, see who is online and open a support ticket. Owners manage the queue, nodes, customers and rewards from the same installation.
 
-[Installation guide](GUIDE.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
+[Installation guide](GUIDE.md) · [Egg catalog](EGGS.md) · [Operations](OPERATIONS.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
 > **1.0 release candidate** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
 >
@@ -88,7 +88,7 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 
 | Area | Included | Connect separately |
 | --- | --- | --- |
-| **Native** | Node.js, Python, Java JAR and Paper templates, deployment queue, power, console, files, snapshots, temporary SFTP and scoped API | Local Docker Engine and registry access |
+| **Native** | Native game and application eggs, deployment queue, power, console, files, snapshots, temporary SFTP and scoped API | Local Docker Engine and registry access |
 | **Performance** | Owner-only process CPU, RSS, HTTP traffic and database size every 3 seconds and native container usage on demand. Detail pages and CSV | Client API access for per-game CPU, RAM, network and disk every 20 seconds while viewed |
 | **Legacy provisioning** | Match a free IP and port, reserve it, create a server, then check installation status | A Pterodactyl Application API key, existing Wings node, egg and linked customer |
 | **Players** | Manual roster, moderation history, bans, allowlists and reviewed commands | Paper plugin for live players, ping, TPS, world and mode. Scoped client key for console actions |
@@ -101,7 +101,7 @@ Configure providers through the private `.env` file. [Environment reference](.en
 
 ## Server eggs
 
-The catalog has 52 templates. Open Admin → Server eggs to search, inspect setup requirements, set bandwidth or export any of the 14 original Pterodactyl default egg files. Sysactyl uses its own fixed launch profiles. Several eggs need licensed server files uploaded over SFTP. See [the upstream license](LICENSE-PTERODACTYL.md).
+The [catalog](EGGS.md) has **64 eggs** across 16 categories. Thirteen include automatic setup and 51 use files you supply. Open Admin → Server eggs to search, inspect setup requirements, set bandwidth or export any of the 14 original Pterodactyl default egg files. Sysactyl uses its own fixed launch profiles. Several eggs need licensed server files uploaded over SFTP. See [the upstream license](LICENSE-PTERODACTYL.md).
 
 ## See the graphs
 

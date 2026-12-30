@@ -66,7 +66,7 @@ def pair(identifier,address):
     node=BASE/('worker-'+identifier+'.json')
     check(not panel.exists() and not node.exists(),'Existing identity found. Back it up and follow the rotation steps.')
     save(node,server)
-    save(panel,client=True)
+    save(panel,client,client=True)
     print('Transfer this private worker bundle over SSH, then remove the transport copy:',node)
 
 

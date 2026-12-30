@@ -18,7 +18,7 @@ jobs:
           node-version: 24
       - name: Check installers and panel
         run: |
-          for file in get.sh install.sh manage.sh; do bash -n "$file"; done
+          for file in get.sh install.sh manage.sh native/*.sh; do bash -n "$file"; done
           bash install.sh cloud.example.com --check
           bash install.sh cloud.example.com --proxy --check
           npm test
@@ -50,3 +50,18 @@ jobs:
           name: SysactylLive
           path: paper/target/SysactylLive.jar
           if-no-files-found: error
+  migration:
+    if: github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Verify private-to-protected storage migration on a separate host
+        env:
+          SYSACTYL_UPGRADE_TEST: '1'
+        run: node --test --test-name-pattern='Dedicated conversion' native.test.mjs

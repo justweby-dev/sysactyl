@@ -17,6 +17,7 @@ test.mjs
 !native/agent.py
 !native/sftp.py
 !native/disk.py
+!native/migration_data.py
 !native/Dockerfile
 native/__pycache__/
 native/*.pyc

@@ -10,7 +10,7 @@ esac
 admin=()
 if (( EUID != 0 )); then admin=(sudo); fi
 unset SYSACTYL_MFA_KEY SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB
-unset DOMAIN COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES SYSACTYL_CLOUD
+unset SYSACTYL_DATA_VOLUME DOMAIN COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES SYSACTYL_CLOUD
 compose(){ "${admin[@]}" docker compose "$@"; }
 host=$("${admin[@]}" sed -n 's/^DOMAIN=//p' .env)
 mode=$("${admin[@]}" sed -n 's/^COMPOSE_PROFILES=//p' .env)
@@ -80,7 +80,7 @@ case "${action:-1}" in
   7|native)
     if ((protected)); then echo '  Protected native daemon already configured.'; exit 0; fi
     if "${admin[@]}" grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
-      echo '  Private native storage detected. Use a new protected VPS and follow SECURITY.md for migration.'
+      echo '  Private storage detected. Review OPERATIONS.md and use sudo bash manage.sh migrate.'
       exit 0
     fi
     printf '  The protected root service manages Docker, storage and a dedicated firewall table. Back up and enable it? [y/N] '
@@ -100,6 +100,24 @@ case "${action:-1}" in
     fi
     compose up -d --no-deps --force-recreate app
     echo '  Cloud preference saved. Existing balances and order history have been kept.' ;;
+  migrate)
+    [[ $EUID == 0 ]] || { echo 'Use sudo bash manage.sh migrate'; exit 1; }
+    grep -Fxq 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env || { echo 'Migration requires an existing private native installation.'; exit 1; }
+    [[ ! -f /var/lib/sysactyl-host/listener.json ]] || exit 1
+    export DOCKER_HOST=unix:///var/run/docker.sock
+    unset DOCKER_CONTEXT
+    fail(){ echo "$*" >&2; exit 1; }
+    source native/host.sh
+    check_host migrate
+    [[ -z "$(docker ps -q --filter label=lol.swyve.sysactyl)" ]] || fail 'Stop every game and close all SFTP sessions first.'
+    echo 'Migration pauses the panel, copies all volumes, and switches to protected storage. Keep an independent backup. See OPERATIONS.md.'
+    printf '  Type MIGRATE to proceed: '
+    read -r confirm </dev/tty
+    [[ "$confirm" == MIGRATE ]] || exit 0
+    docker compose build daemon
+    docker compose stop app daemon
+    /usr/bin/python3 -EsB native/migrate.py
+    exec bash ./manage.sh resume ;;
   pair)
     ((protected)) || { echo 'Pairing requires protected installation.'; exit 1; }
     [[ $# == 3 ]] || { echo 'Usage: sudo bash manage.sh pair NODE_ID PRIVATE_IPV4'; exit 1; }
