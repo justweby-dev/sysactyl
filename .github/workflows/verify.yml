@@ -151,3 +151,44 @@ jobs:
           path: Sysactyl-Egg-Checks.*
           if-no-files-found: error
           retention-days: 30
+  release:
+    needs: [panel, paper, browser, migration, eggs, two-hosts, evidence]
+    if: >-
+      success() && github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' &&
+      github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sysactyl 1.0.0 for self-hosted installations'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    concurrency: sysactyl-release-1.0.0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Package the verified commit
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(jq -r .version package.json)" = 1.0.0
+          git archive --format=tar.gz --prefix=sysactyl-1.0.0/ -o "$RUNNER_TEMP/Sysactyl-1.0.0.tar.gz" "$GITHUB_SHA"
+          cp RELEASE-1.0.0.md "$RUNNER_TEMP/notes.md"
+          printf '\n[Verification run](%s/%s/actions/runs/%s) · Commit `%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
+      - name: Publish version 1.0.0 once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Sysactyl-Egg-Checks
+          test "$(jq -r .commit Sysactyl-Egg-Checks.json)" = "$GITHUB_SHA"
+          sha256sum Sysactyl-1.0.0.tar.gz Sysactyl-Egg-Checks.md Sysactyl-Egg-Checks.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          existing=$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" refs/tags/v1.0.0)
+          test -z "$existing"
+          gh release create v1.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title 'Sysactyl 1.0.0 · Self-hosted stable' --notes-file notes.md --latest \
+            Sysactyl-1.0.0.tar.gz Sysactyl-Egg-Checks.md Sysactyl-Egg-Checks.json SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.0.0" --jq .sha)" = "$GITHUB_SHA"
+          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'

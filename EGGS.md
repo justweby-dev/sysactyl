@@ -10,6 +10,10 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 **Default** marks the 14 standard game profiles. Each detail page exports a Sysactyl JSON file describing the reviewed launch configuration and resource requirements. External shell installers are excluded. See [third-party notices](THIRD-PARTY-NOTICES.md).
 
+## Test coverage
+
+The [release report](AUDIT.md#all-64-catalog-profiles) describes each test type. Browse the [latest runs](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for the **Sysactyl-Egg-Checks** artifact with profile IDs, coverage and image identifiers. Consent-only checks end before game startup. Use licensed files to validate a game before enabling it for customers.
+
 ## Applications
 
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |

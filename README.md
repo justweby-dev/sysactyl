@@ -6,11 +6,17 @@
 
 [Installation guide](GUIDE.md) · [Egg catalog](EGGS.md) · [Operations](OPERATIONS.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [External panel setup](GUIDE.md#14--automated-external-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **1.0 release candidate** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Native deployments run without an external control panel.
+> **1.0.0 · Self-hosted edition** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Native deployments run without an external control panel.
 >
 > **Protected hosting is the fresh-install default.** Each tenant receives hard storage limits, a separate snapshot filesystem and restricted networking. Owners and staff enroll an authenticator. The privileged service runs on a dedicated host. Public registration starts closed. Review the [security and launch checklist](SECURITY.md) before approving untrusted workloads.
 >
-> Existing 0.6 native installations keep their named volumes. [Plan a migration](SECURITY.md#updates-and-migration) to gain hard quotas. This release has not had an independent security audit.
+> Existing 0.6 native installations keep their named volumes. [Plan a migration](SECURITY.md#updates-and-migration) to gain hard quotas. Read the [security review and test results](AUDIT.md) before opening registration. This release has not had an independent security audit.
+
+## What the release checks cover
+
+The [verification workflow](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) tests installation, authentication, storage limits, backups and a protected worker on a second Linux VM. It also checks the desktop and mobile panel. The per-egg report distinguishes 48 container runtime tests from 16 Minecraft consent checks. Test files stand in for third-party binaries. Check each game with your own authorized files before offering it to players.
+
+Use the [versioned release](https://github.com/justweby-dev/sysactyl/releases/tag/v1.0.0) for a fixed source snapshot, checksums and the per-profile report. The one-line installer below follows the main branch.
 
 ## Install on your VPS
 
@@ -142,7 +148,7 @@ npm start
 
 Open [the local panel](http://127.0.0.1:3030) on the same machine. The first launch prints an owner password once. The local data directory defaults to `./data`. Keep the same `DATA_DIR` when upgrading. Use a single application process for this alpha.
 
-Tests start a temporary HTTP server and SQLite database. External API replies are fixtures. Before public use, verify a real trial deployment, a live player join and leave, and provider-approved test conversions. The [Paper module](paper) targets Java 21 and Paper 1.21.4. The bundled JAR comes from the [Paper API build](https://github.com/justweby-dev/sysactyl/actions/runs/52121849699/job/161168310171). Rebuild from source with `cd paper && mvn clean package`.
+Local tests start a temporary HTTP server and SQLite database. Run `python3 native/controls.test.py -v` for worker policy tests. External API replies are fixtures. Before public use, verify a real trial deployment, a live player join and leave, and provider-approved test conversions. The [Paper module](paper) targets Java 21 and Paper 1.21.4. The bundled JAR comes from the [Paper API build](https://github.com/justweby-dev/sysactyl/actions/runs/52121849699/job/161168310171). Rebuild from source with `cd paper && mvn clean package`.
 
 ## Contribute
 

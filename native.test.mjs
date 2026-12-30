@@ -470,13 +470,19 @@ class Hello(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({'ok':message['op']=='health'}).encode())
     def log_message(self,*args):pass
 with peers.Listener(server,Hello) as svc:
-    print('ready')
+    sys.stdout.write('ready\\n')
     svc.serve_forever()
 `,dir])
  worker.stderr.pipe(process.stderr)
  t.after(async()=>{if(worker.exitCode===null){worker.kill();await once(worker,'exit')}rmSync(dir,{recursive:true,force:true})})
  const socket=join(dir,'control.sock')
- for await(const part of worker.stdout){if(part.toString().includes('ready'))break}
+ let ready=''
+ for await(const part of worker.stdout.iterator({destroyOnReturn:false})){
+   ready+=part.toString()
+   if(ready.includes('\n'))break
+ }
+ assert.equal(ready.trim(),'ready')
+ worker.stdout.resume()
  assert.ok((await nodeRequest(socket,'health',null,{},'12')).ok)
  await assert.rejects(async()=>nodeRequest(socket,'health',null,{},'13'))
  await assert.rejects(async()=>nodeRequest(socket,'health',null,{},'14'))

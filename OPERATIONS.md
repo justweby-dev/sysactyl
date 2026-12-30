@@ -34,6 +34,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/g
 
 For upgrades, update the panel first. Worker health requests carry the destination node ID. An older panel cannot run a health check against an upgraded worker.
 
+To update a dedicated worker from a clean official checkout, take a backup, enable maintenance and stop its servers first. Check the revision on the panel. Fetch that revision on the worker and verify the commit before applying it. Keep the worker and panel on the same reviewed revision. To reapply the worker service after updating the checkout, use the installed identity on the worker.
+
+```bash
+cd /var/www/sysactyl
+sudo bash install.sh --worker=/var/lib/sysactyl-host/listener.json
+```
+
+Check worker health on the panel, turn off maintenance and run `sudo bash manage.sh verify` from the panel checkout. Verification checks both live and suspended deployments. It requires the updated worker code. The `--local` option skips public HTTPS checks but still contacts assigned workers.
+
 For rotation, pause workloads and close SFTP before enabling maintenance. Move the old client, server bundle and listener files into root-only storage on their respective machines, keeping the old IDs. Repeat pairing with the same node ID. On a worker already containing servers, use its original checkout and `sudo bash install.sh --worker=/root/worker-2.json`. Restart the worker service and verify it before ending maintenance. Restore the saved identities together if rotation fails. For a suspected compromise, block network access first and replace both credentials.
 
 ## Optional gVisor sandbox
@@ -103,4 +112,4 @@ The automatic conversion covers the original single-node Compose layout with sta
 
 Sysactyl uses its own data model, worker protocol and launch profiles. Release checks cover allocation reservations, access control, deployment, maintenance, suspension and snapshot recovery. Review [third-party notices](THIRD-PARTY-NOTICES.md) alongside the [egg catalog](EGGS.md).
 
-Version 1.0 remains a release candidate pending an independent security review, multi-machine and production-load testing, and recovery exercises on the intended infrastructure. Review the latest [CI run](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for the exact scope of automated testing.
+Version 1.0.0 covers the self-hosted panel and protected worker with operator-approved workloads. The [first-party review](AUDIT.md) describes the scope of automated checks, including a two-VM deployment and a simulated private link outage. Independent review, production-load testing and a recovery drill on the intended infrastructure remain open for public hosting. Review the [CI run](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for your commit.
