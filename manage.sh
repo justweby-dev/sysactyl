@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+case "${1:-}" in
+  sandbox|offsite|copies|recover)
+    if ((EUID)); then exec sudo bash /opt/sysactyl-host/operations.sh "$@"; fi
+    exec bash /opt/sysactyl-host/operations.sh "$@" ;;
+esac
 [[ -f .env && ! -L .env ]] || { echo 'Run bash install.sh with your hostname first.' >&2; exit 1; }
 admin=()
 if (( EUID != 0 )); then admin=(sudo); fi
@@ -15,7 +20,7 @@ protected=0
 if "${admin[@]}" grep -Fxq 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then protected=1; fi
 action="${1:-}"
 if [[ -z "$action" ]]; then
-  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  10  Verify protected hosting\n  0   Exit\n\n  Choose [1]  '
+  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  10  Verify protected hosting\n  11  Enable scheduled Restic copies\n  12  List Restic snapshots\n  0   Exit\n\n  Choose [1]  '
   read -r action </dev/tty
 fi
 backup(){
@@ -100,6 +105,8 @@ case "${action:-1}" in
     [[ $# == 3 ]] || { echo 'Usage: sudo bash manage.sh pair NODE_ID PRIVATE_IPV4'; exit 1; }
     "${admin[@]}" /usr/bin/python3 -EsB /opt/sysactyl-host/peers.py pair "$2" "$3" ;;
   10|verify) "${admin[@]}" bash native/verify.sh "${2:-}" ;;
+  11) exec bash ./manage.sh offsite ;;
+  12) exec bash ./manage.sh copies ;;
   0|exit) exit 0 ;;
   *) echo 'Choose status, backup, update, restart, logs or resume.'; exit 1 ;;
 esac

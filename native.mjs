@@ -126,17 +126,17 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      check(!(a?.server&&job(+a.server))&&!(p.server&&job(+p.server)),'Native allocations are managed by the deployment queue.')
    }
  }
- function choices(){
-   return fleet().filter(n=>n.v[14]!=='On'&&(n.id===settings().node||paired(n.id))&&
+ function choices(owner=false){
+   return fleet().filter(n=>(owner||n.v[12]==='Public')&&n.v[14]!=='On'&&(n.id===settings().node||paired(n.id))&&
      (!cfg().wings?.enabled||cfg().wings.local!==n.id))
  }
- function plan(id,eula,target){
+ function plan(id,eula,target,owner=false){
    check(enabled&&!settings().paused&&settings().node,'Native hosting is paused or needs a local node.')
    const t=get('SELECT * FROM native_templates WHERE id=? AND enabled=1',int(id))
    check(t,'Choose an available template.')
-   if(t.runtime==='paper'||kits[t.kit]?.eula)check(eula==='on','Read and accept the Minecraft EULA to run Paper.')
+   if(t.runtime==='paper'||kits[t.kit]?.eula)check(eula==='on','Read and accept the Minecraft EULA to run this game.')
    const node=String(target||settings().node)
-   check(choices().some(n=>n.id===node),'Choose a connected, available worker.')
+   check(choices(owner).some(n=>n.id===node),'Choose a connected, available worker.')
    return {...t,placement:node,remote:node!==settings().node}
  }
  function enqueue(sid,template,owner){
@@ -232,6 +232,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    check(node&&(plan.remote?paired(node.id):node.id===settings().node),'Deployment target unavailable. Check the worker connection.')
    check(!cfg().wings?.enabled||cfg().wings.local!==node.id,'This node is reserved for Wings.')
    check(node&&node.v[14]!=='On','The native node is missing or undergoing maintenance.')
+   if(!j.spec)check(node.v[12]==='Public'||byId(s.uid)?.role==='Owner','This node is private. Ask the host to move this request.')
    if(j.spec){setPhase(id,'Deploying');return JSON.parse(j.spec)}
    const used=NodeKit.usage(node,machines(nodes))
    check(NodeKit.fits(node,used.ram+s.ram*1024,used.disk+s.disk*1024),'Waiting for RAM or storage capacity')

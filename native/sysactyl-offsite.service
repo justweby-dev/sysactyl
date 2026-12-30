@@ -1,0 +1,13 @@
+[Unit]
+Description=Encrypted Sysactyl panel and game snapshot copies
+After=docker.service network-online.target sysactyl-host.service
+Requires=sysactyl-host.service
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile=/etc/sysactyl/restic.env
+ExecStart=/bin/bash /opt/sysactyl-host/offsite.sh
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=6h

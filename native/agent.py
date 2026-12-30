@@ -171,6 +171,8 @@ def create(name, s):
     prior=inspect('container',name,key)
     if prior:
         check(prior['Config']['Labels'][TAG+'.spec'] == json.dumps(s,sort_keys=True), 'Deployment settings changed')
+        if PROTECTED and (host.ROOT/'require-runsc').exists():
+            check(prior['HostConfig']['Runtime']=='runsc','This container requires a sandbox migration.')
         return prior
     image=KITS[s['kit']]['image'] if s['runtime']=='kit' else RUNTIMES[s['runtime']][0]
     if docker('image','inspect',image,missing=True) is None:
@@ -456,6 +458,9 @@ def protected_guard():
                         c=inspect('container',PREFIX+key,key)
                         if c:
                             spec=json.loads(c['Config']['Labels'][TAG+'.spec'])
+                            if not spec.get('guarded'):
+                                pending.discard(key)
+                                continue
                             check(spec['key']==key and validate(spec))
                             host.setup(spec)
                             if host.wanted(spec) and not c['State']['Running']:

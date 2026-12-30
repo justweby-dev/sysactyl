@@ -101,6 +101,13 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await a.send('/templates/3',null,403)
  await a.send('/downloads/egg/paper',null,403)
  await a.act({...request,node:999},400)
+ const nodeEdit=access=>o.act({do:'nodeEdit',id:1,...Object.fromEntries(['Local VPS','Local','worker.example.com','HTTPS','8080','2022','2048','10240','0','0','/data','16',access,'Direct','Off'].map((v,i)=>['f'+i,v]))})
+ await nodeEdit('Private')
+ assert.doesNotMatch(await a.send('/request'),/name="node"/)
+ assert.match(await o.send('/request'),/name="node"/)
+ await a.act({...request,node:1},400)
+ await a.act(request,400)
+ await nodeEdit('Public')
  await a.act({...request,template:5+Object.keys(kits).indexOf('vanilla'),ram:2,disk:5},400)
  await a.act({do:'nativeSettings',node:1},403)
  await a.send('/engine',null,403)
@@ -243,7 +250,7 @@ test('Docker VPS · deploy, reach service, inspect metrics, console, edit, resto
 test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and Cloud switches', {
   skip:!(real&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&
     process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main'),
-  timeout:250000
+  timeout:390000
 },async t=>{
   const dir=mkdtempSync(join(tmpdir(),'sysactyl-install-'))
   const domain='cloud.example.com', owner=client(3030,'https://'+domain)
@@ -252,16 +259,19 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   t.after(()=>{
     try{
       if(setup)run('sudo','-n','docker','compose','down','--volumes','--timeout','5')
-    }finally{rmSync(dir,{recursive:true,force:true})}
+    }finally{
+      if(dir.startsWith(join(tmpdir(),'sysactyl-install-')))run('sudo','-n','rm','-rf','--',join(dir,'test-restic'))
+      rmSync(dir,{recursive:true,force:true})
+    }
   })
   run('git','clone','--quiet','--local',process.cwd(),'.')
   run('git','remote','set-url','origin','https://github.com/justweby-dev/sysactyl.git')
   for(const type of ['container','volume','network']){
     assert.equal(run('docker',type,'ls',...(type==='container'?['-a']:[]),'-q','--filter','label=com.docker.compose.project=sysactyl').trim(),'')
   }
-  if(!run('sh','-c','command -v nft || true')){
+  if(!run('sh','-c','command -v nft >/dev/null && command -v restic || true')){
     run('sudo','-n','apt-get','update','-qq')
-    run('sudo','-n','apt-get','--no-remove','install','-y','nftables')
+    run('sudo','-n','apt-get','--no-remove','install','-y','nftables','restic')
   }
   const check=run('bash','-c','mkdir check && cd check && bash ../get.sh cloud.example.com --check')
   assert.ok(check.includes('/var/www/sysactyl'))
@@ -330,19 +340,37 @@ print('verified')`)
     assert.equal(result.trim(),'blocked')
   }finally{isolated.close()}
   await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+inspect.NetworkSettings.Ports['3000/tcp'][0].HostPort)).text()).includes('Server online')}catch{return false}})
-  const bounds=run('docker','exec',container,'node','-e',`
+  let bounds
+  try{bounds=run('docker','exec',container,'node','-e',`
     const fs=require('node:fs'),block=Buffer.alloc(4*1024*1024,42)
     const file=fs.openSync('/data/quota.probe','wx')
-    try{for(let i=0;i<257;i++) fs.writeSync(file,block)}
+    try{for(let i=0;i<257;i++){
+      fs.writeSync(file,block)
+      if(i%8===7)fs.fdatasyncSync(file)
+    }}
     catch(e){console.log(e.code)}
     finally{fs.closeSync(file);fs.unlinkSync('/data/quota.probe')}
   `).trim()
+  }catch(error){
+    console.error(run('docker','inspect','--format','{{json .State}}',container).slice(-400),
+      run('sudo','-n','journalctl','-u','sysactyl-host','-n','8','--no-pager').slice(-630))
+    throw error
+  }
   assert.equal(bounds,'ENOSPC')
   await owner.node('write',{path:'persist.txt',data:Buffer.from('persistent').toString('base64')})
   await owner.node('stop')
   await owner.node('backup')
   const snapshots=(await owner.node('backups')).items
   assert.equal(snapshots.length,1)
+  const pass=join(dir,'test.key'),repository=join(dir,'test-restic')
+  writeFileSync(pass,randomBytes(32).toString('hex'),{mode:0o600})
+  run('sudo','-n','chown','root:root',pass)
+  const rest=(...args)=>run('sudo','-n','env','RESTIC_REPOSITORY='+repository,'RESTIC_PASSWORD_FILE='+pass,...args)
+  rest('restic','init')
+  rest('bash','native/offsite.sh','save')
+  const recoveredId=JSON.parse(rest('restic','snapshots','--json'))[0].id
+  const checkRestore=rest('bash','native/offsite.sh','recover',recoveredId)
+  assert.match(checkRestore,/Verified archives: 2/)
   const original=await owner.node('read',{path:'persist.txt'})
   await owner.node('write',{path:'persist.txt',hash:original.hash,data:Buffer.from('changed').toString('base64')})
   await owner.node('restore',{backup:snapshots[0].id,confirm:'restore'})
@@ -452,4 +480,29 @@ for key,k in agent.KITS.items():
 print(len(agent.KITS))
 `
  assert.equal(Number(execFileSync('python3',['-c',script])),48)
+})
+
+test('Concurrent panel reads on a disposable loopback installation',{timeout:90000},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'sx-load-'))
+  const port=22000+Math.floor(Math.random()*2000)
+  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:'http://127.0.0.1:'+port,
+      SYSACTYL_NATIVE:'1',SYSACTYL_SOCKET:join(dir,'unconnected.sock'),SYSACTYL_CLOUD:'1'}})
+  t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}rmSync(dir,{recursive:true,force:true})})
+  let log=''
+  for await(const part of child.stdout){log+=part;if(log.includes('Sysactyl ready'))break}
+  const o=client(port)
+  await o.login(log.match(/password: (\w+)/)[1])
+  const paths=['/servers','/request','/account','/store','/templates','/queue','/manage','/wallet']
+  const samples=[],start=performance.now()
+  await Promise.all(Array.from({length:24},async(_,worker)=>{
+    for(let i=0;i<64;i++){
+      const t0=performance.now(),body=await o.send(paths[(i+worker)%paths.length])
+      assert.match(body,/<main/)
+      samples.push(performance.now()-t0)
+    }
+  }))
+  const duration=performance.now()-start
+  samples.sort((a,b)=>a-b)
+  assert.equal(samples.length,1536)
+  t.diagnostic(samples.length+' authenticated page requests, 24 concurrent, '+Math.round(samples.length*1000/duration)+' requests/s, p95 '+Math.ceil(samples[Math.floor(.95*samples.length)])+' ms')
 })

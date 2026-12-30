@@ -310,7 +310,7 @@ function action(u,p,c,key,encoded){
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
    const local=p.mode==='native'
-   const template=local?native.plan(p.template,p.eula,p.node):null
+   const template=local?native.plan(p.template,p.eula,p.node,owner):null
    const auto=p.mode==='auto'
    check(local||!native.enabled||c.panel,'Choose a native server template.')
    if(auto)check(wings.ready(),'This plan is paused.')
@@ -318,7 +318,7 @@ function action(u,p,c,key,encoded){
    if(local){
      const phase=native.enqueue(id,template,owner)
      audit('Native server #'+id+' requested · '+template.name)
-     return done('/servers/'+id,phase==='Review'?'Waiting for host approval. Resources are reserved.':'Queued for deployment on the local VPS.')
+     return done('/servers/'+id,phase==='Review'?'Waiting for host approval. Resources are reserved.':'Queued for deployment on the selected node.')
    }
    if(auto){wings.enqueue(id);return done('/servers/'+id,'Provisioning queued. Your resources are reserved.')}
    return done('/servers/'+id,'Request queued. Resources are reserved until staff review.')

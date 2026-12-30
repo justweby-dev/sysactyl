@@ -30,9 +30,9 @@ check_host(){
 
 install_host(){
   install -d -m 0700 -o root -g root /opt/sysactyl-host
-  install -m 0600 -o root -g root native/catalog.json native/agent.py native/isolation.py native/peers.py native/backup.sh /opt/sysactyl-host/
+  install -m 0600 -o root -g root native/catalog.json native/agent.py native/isolation.py native/peers.py native/backup.sh native/offsite.sh native/operations.sh /opt/sysactyl-host/
   install -m 0644 -o root -g root native/sysactyl-host.service /etc/systemd/system/sysactyl-host.service
-  install -m 0644 -o root -g root native/sysactyl-backup.service native/sysactyl-backup.timer /etc/systemd/system/
+  install -m 0644 -o root -g root native/sysactyl-backup.service native/sysactyl-backup.timer native/sysactyl-offsite.service native/sysactyl-offsite.timer /etc/systemd/system/
   systemctl daemon-reload
   systemctl enable sysactyl-host.service
   systemctl restart sysactyl-host.service

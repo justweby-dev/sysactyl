@@ -154,6 +154,9 @@ def initialize():
     require(Path('/sys/fs/cgroup/cgroup.controllers').is_file(), 'Use Linux cgroup v2.')
     controllers=Path('/sys/fs/cgroup/cgroup.controllers').read_text().split()
     require({'cpu','memory','pids'} <= set(controllers), 'CPU, memory and PID limits are required.')
+    if (ROOT/'require-runsc').exists():
+        runtimes=json.loads(execute('docker','info','--format','{{json .Runtimes}}'))
+        require('runsc' in runtimes,'Sandbox runtime unavailable. Install and register runsc in Docker.')
     execute('losetup', '--find')
     execute('nft','-c','-f','-',data=RULES)
     execute('nft','-f','-',data=RULES)

@@ -297,7 +297,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    (current().length?serverTiles(current()):blank('No servers yet','Your first server will appear here after you submit a request.',link('/resources','Check plan limits'),'Servers')))
  if(page==='request'&&native.enabled){
     const available=native.templates().filter(t=>t.enabled)
-    const workers=native.choices()
+    const workers=native.choices(owner)
     const fields=input('name','Server name')+select('node','Deployment node',workers.map(n=>[n.id,n.v[0]+' · '+n.v[1]]),native.settings().node)+
       '<label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
         const kit=kits[t.kit]
