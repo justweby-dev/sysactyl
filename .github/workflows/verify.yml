@@ -65,3 +65,24 @@ jobs:
         env:
           SYSACTYL_UPGRADE_TEST: '1'
         run: node --test --test-name-pattern='Dedicated conversion' native.test.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check the actual desktop and mobile catalog
+        id: catalog
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-save --no-audit --no-fund playwright-core@1.57.0
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_BIN="$(command -v google-chrome)" node .github/check-catalog.cjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Sysactyl-Panel-Preview
+          path: ${{ steps.catalog.outputs.screens }}/*.png
+          retention-days: 7
+          if-no-files-found: error
