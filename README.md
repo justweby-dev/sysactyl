@@ -6,9 +6,9 @@
 
 [Installation guide](GUIDE.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [Legacy Wings setup](GUIDE.md#14--automated-wings-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **0.6 alpha** · Host directly on one VPS with Sysactyl Panel and its own Docker daemon. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
+> **0.7 release candidate** · Host directly on one VPS with Sysactyl Panel and its own Docker daemon. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
 >
-> **Private testing only.** The native daemon controls Docker. Storage has periodic enforcement, no hard filesystem cap. Use a dedicated Linux host with trusted operators, restricted network access and off-host backups. Read the [operating limits](GUIDE.md#19--deploy-on-a-standalone-vps) before deploying.
+> **Private testing only during validation.** The optional protected host service runs as root, reserves fixed-size data and snapshot filesystems and installs a dedicated nftables table. Existing installations retain their previous storage behavior. Use a dedicated Linux host with trusted operators, restricted network access and off-host backups. Read the [operating limits](GUIDE.md#19--deploy-on-a-standalone-vps) before deploying.
 
 ## Install on your VPS
 

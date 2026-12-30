@@ -52,7 +52,7 @@
  async function refresh(){
    if(tool==='health'){
      const r=await run('health')
-     return 'Connected · Docker '+r.version
+     return 'Connected · Docker '+r.version+(r.protected?' · Kernel quotas and firewall active · '+(r.reservable/1073741824).toFixed(1)+' GiB available for new plans':' · Private mode')
    }
    if(tool==='console'){
      const {status,text,exit}=await run('logs')

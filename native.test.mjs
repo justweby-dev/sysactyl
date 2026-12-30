@@ -196,7 +196,7 @@ test('Docker VPS · deploy, reach service, inspect metrics, console, edit, resto
 })
 
 // Use a clean checkout on the hosted build VM only. This test never runs on a customer's VPS.
-test('Installer · fresh panel and daemon, public curl route, Cloud on and back off', {
+test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and Cloud switches', {
   skip:!(real&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&
     process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main'),
   timeout:250000
@@ -215,21 +215,61 @@ test('Installer · fresh panel and daemon, public curl route, Cloud on and back 
   for(const type of ['container','volume','network']){
     assert.equal(run('docker',type,'ls',...(type==='container'?['-a']:[]),'-q','--filter','label=com.docker.compose.project=sysactyl').trim(),'')
   }
+  if(!run('sh','-c','command -v nft || true')){
+    run('sudo','-n','apt-get','update','-qq')
+    run('sudo','-n','apt-get','--no-remove','install','-y','nftables')
+  }
   let out
   try{
-    out=run('bash','./get.sh',domain,'--proxy')
+    out=run('bash','./get.sh',domain,'--proxy','--public')
     setup=true
   }catch(err){
     // Report only the failed step and installer errors. Keep all credentials out of CI.
     const step=String(err.stdout).split('\n').filter(v=>v.includes('/05]')).at(-1)
-    const errors=String(err.stderr).split('\n').filter(v=>/^(Sysactyl:|Error|failed to|.*\.sh: line \d+:)/.test(v))
+    const errors=(String(err.stderr)+'\n'+String(err.stdout)).split('\n').filter(v=>/^(Sysactyl:|Host command|Unexpected|Storage|A filesystem|Host protection|Error|failed to|.*\.sh: line \d+:|.*Permission denied|.*not permitted)/i.test(v))
     throw Error('Setup failed at '+step+' '+errors.slice(-2).join(' ').slice(0,400))
   }
-  assert.ok(out.includes('OK · Local login page responded.')&&out.includes('OK · Native daemon connected'))
+  assert.ok(out.includes('OK · Local login page responded.')&&out.includes('OK · Hard quotas and tenant firewall active.'))
   const password=out.match(/Initial password: (\w+)/)?.[1]
   assert.ok(password)
   await owner.login(password)
-  assert.ok((await owner.node('health',{},200,'node')).version)
+  assert.equal((await owner.node('health',{},200,'node')).protected,true)
+  await owner.act(request)
+  await until(async()=>{
+    const page=await owner.send('/servers/1')
+    if(page.includes('>Failed<')){
+      const detail=page.split('<main').pop().replace(/<[^>]+>/g,' ').slice(0,600)
+      throw Error('Protected deployment failed '+detail+' '+run('sudo','-n','journalctl','-u','sysactyl-host','-n','8','--no-pager').slice(-630))
+    }
+    return page.includes('Open console')
+  },120)
+  const container=run('docker','ps','--filter','label=lol.swyve.sysactyl','--format','{{.Names}}').trim()
+  assert.match(container,/^sysactyl-n-[0-9a-f]{32}$/)
+  const inspect=JSON.parse(run('docker','inspect',container))[0]
+  assert.equal(inspect.HostConfig.ReadonlyRootfs,true)
+  assert.equal(inspect.HostConfig.Memory,1073741824)
+  assert.equal(inspect.Mounts.find(m=>m.Destination==='/data').Type,'bind')
+  assert.ok(inspect.Mounts.every(m=>!m.Destination.includes('docker.sock')))
+  const bounds=run('docker','exec',container,'node','-e',`
+    const fs=require('node:fs'),block=Buffer.alloc(4*1024*1024,42)
+    const file=fs.openSync('/data/quota.probe','wx')
+    try{for(let i=0;i<257;i++) fs.writeSync(file,block)}
+    catch(e){console.log(e.code)}
+    finally{fs.closeSync(file);fs.unlinkSync('/data/quota.probe')}
+  `).trim()
+  assert.equal(bounds,'ENOSPC')
+  await owner.node('write',{path:'persist.txt',data:Buffer.from('persistent').toString('base64')})
+  await owner.node('stop')
+  await owner.node('backup')
+  assert.equal((await owner.node('backups')).items.length,1)
+  run('sudo','-n','systemctl','restart','sysactyl-host')
+  await until(async()=>{try{return (await owner.node('health',{},200,'node')).protected}catch{return false}})
+  assert.equal(Buffer.from((await owner.node('read',{path:'persist.txt'})).data,'base64').toString(),'persistent')
+  await owner.node('start')
+  assert.ok((await owner.node('metrics')).disk>0)
+  await owner.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'})
+  await until(async()=>/Retired/.test(await owner.send('/servers/1')),60)
+  assert.equal(run('sudo','-n','ls','-A','/var/lib/sysactyl-host/volumes').trim(),'')
   await owner.send('/store',null,404)
   for(const path of ['/','/install.sh']){
     assert.equal(run('curl','-fsS','-H','Host: '+domain,'http://127.0.0.1:3030'+path),readFileSync(join(dir,'get.sh'),'utf8'))

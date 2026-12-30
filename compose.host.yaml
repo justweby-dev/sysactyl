@@ -1,0 +1,29 @@
+# Hardened mode. The panel sees only a read-only directory with a Unix socket.
+services:
+  app:
+    environment:
+      SYSACTYL_NATIVE: "1"
+      SYSACTYL_HOST_GUARD: "1"
+      SYSACTYL_CLOUD: ${SYSACTYL_CLOUD:-0}
+      NATIVE_HOST: ${NATIVE_HOST:-${DOMAIN}}
+      NATIVE_BIND: ${NATIVE_BIND:-0.0.0.0}
+      NATIVE_PORTS: ${NATIVE_PORTS:-25565-25574}
+      NATIVE_RAM_MB: ${NATIVE_RAM_MB:-2048}
+      NATIVE_DISK_MB: ${NATIVE_DISK_MB:-8192}
+    volumes:
+      - type: bind
+        source: /var/lib/sysactyl-host/ipc
+        target: /run/sysactyl
+        read_only: true
+        bind:
+          create_host_path: false
+  helper:
+    profiles: [node-build]
+    image: sysactyl-native:local
+    build:
+      context: .
+      dockerfile: native/Dockerfile
+    entrypoint: ["/bin/false"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]

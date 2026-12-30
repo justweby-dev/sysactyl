@@ -39,6 +39,7 @@ function send(socketPath,op,server,args){
 
 export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1',socket=process.env.SYSACTYL_SOCKET||'/run/sysactyl/control.sock'}){
 
+ const guarded=process.env.SYSACTYL_HOST_GUARD==='1'
  const {db,all,get,run,tx,token,check,int,text,byId,permitted,notFound,limit,cfg,fromSession,fleet,machines,writeNode,digest}=core
  const rpc=(op,s=null,args={})=>{
    if(!enabled)throw new NodeFault('Enable the native daemon first.')
@@ -174,7 +175,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    const port=node.ports.find(a=>!a.server&&!a.ip.includes(':')&&a.port>=1024&&![2022,2375,2376,3030,8080].includes(a.port)
      &&!node.ports.some(b=>b.server&&b.port===a.port&&(a.ip==='0.0.0.0'||b.ip==='0.0.0.0')))
    check(port,'Waiting for a free IPv4 port in Nodes')
-   const spec={key:token(16),ip:port.ip,port:port.port,ram:s.ram,disk:s.disk,
+   const spec={key:token(16),...(guarded?{guarded:true}:{}),ip:port.ip,port:port.port,ram:s.ram,disk:s.disk,
     runtime:plan.runtime,entry:plan.entry,inside:plan.inside,cpu:plan.cpu,version:plan.version,
     restart:!!plan.restart,eula:plan.runtime==='paper'}
    port.server=String(id);writeNode(node)
@@ -276,7 +277,11 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      try{args=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{check(false,'Invalid JSON.')}
      check(args&&Object.getPrototypeOf(args)===Object.prototype)
      authorize()
-     if(!id)return await rpc('health')
+     if(!id){
+       const result=await rpc('health')
+       check(!guarded||result.protected===true,'Protected node unavailable.',503)
+       return result
+     }
      if(['delete','dropBackup','restore','kill'].includes(op))check(args.confirm===op,'Confirmation required.')
      if(!reads.has(op))audit(u.id,`Native server #${id} · ${op}`)
      if(op==='issue'||op==='revoke'){
@@ -295,6 +300,6 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      check(false,e instanceof NodeFault?e.message:'Native daemon unavailable. Verify the node and try again.',503)
    }finally{pending--}
  }
- return {enabled,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
+ return {enabled,guarded,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
 
 }

@@ -145,7 +145,7 @@ function render({native,monitor,wings,live,earn,key,lawState,directory,bridge,or
    const intro=native.enabled?`<div data-native="node" data-tool="health"><p data-feedback role="status"></p></div>`:empty('Run bash manage.sh native in your installation directory to add the local Docker service.')
    return cab('Sysactyl daemon',up(link('/templates','Server templates'),link('/queue','Deployments'),link('/guide/19','Setup guide'))+
      pair(box('Local VPS',intro+row('Node',local?.v[0]||'Select a node')+row('Cloud',c.cloud?'Enabled':'Off')+
-          row('Control channel','Private Unix socket')+row('Available ports',String(local?.ports.filter(a=>!a.server).length||0),link('/nodes','Manage nodes'))),
+          row('Storage protection',native.guarded?'Hard limit on server data and snapshots':'Private mode · periodic checks')+row('Control channel','Private Unix socket')+row('Available ports',String(local?.ports.filter(a=>!a.server).length||0),link('/nodes','Manage nodes'))),
      box('Provisioning',native.enabled&&nodes.length?act('nativeSettings','Save deployment settings',
        select('node','This VPS',opts,opt.node)+toggle('auto','Automatically approve customer requests',!!opt.auto)+toggle('paused','Pause deployments',!!opt.paused)+
        empty('Only select a node on this machine. Enabling automatic approval lets customers run code on this VPS.')):link('/nodes/new','Create a node'))))

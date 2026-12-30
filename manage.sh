@@ -10,6 +10,8 @@ host=$("${admin[@]}" sed -n 's/^DOMAIN=//p' .env)
 mode=$("${admin[@]}" sed -n 's/^COMPOSE_PROFILES=//p' .env)
 [[ "$host" =~ ^[a-z0-9.-]+$ && "$mode" =~ ^(edge|proxy)$ ]] || { echo 'Inspect DOMAIN and COMPOSE_PROFILES in .env.'; exit 1; }
 printf '\n  Sysactyl    /    %s    ·    %s\n\n' "$host" "$mode"
+protected=0
+if "${admin[@]}" grep -Fxq 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then protected=1; fi
 action="${1:-}"
 if [[ -z "$action" ]]; then
   printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  0   Exit\n\n  Choose [1]  '
@@ -33,6 +35,7 @@ backup(){
 case "${action:-1}" in
   1|status)
     compose ps
+    if ((protected)); then "${admin[@]}" /usr/bin/python3 -EsB native/isolation.py --status; fi
     echo '  DNS records'
     getent ahosts "$host" | head -n 3 || echo '  Check your DNS.'
     if command -v curl >/dev/null; then
@@ -51,22 +54,24 @@ case "${action:-1}" in
     [[ "$confirm" == [yY] ]] || exit 0
     backup
     git merge --ff-only FETCH_HEAD
+    if ((protected)); then exec bash ./manage.sh resume; fi
     compose config --quiet
     compose up -d --build
     compose ps ;;
-  4|restart) compose restart ;;
+  4|restart) if ((protected)); then "${admin[@]}" systemctl restart sysactyl-host.service; fi; compose restart ;;
   5|logs) compose logs --tail 70 ;;
   6|resume) if [[ "$mode" == proxy ]]; then exec bash install.sh "$host" --proxy; fi; exec bash install.sh "$host" ;;
   7|native)
+    if ((protected)); then echo '  Protected native daemon already configured.'; exit 0; fi
     if "${admin[@]}" grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
       echo '  Native service already configured. Use resume to rebuild.'
       exit 0
     fi
-    printf '  The local daemon receives Docker socket access. Back up and enable it on this VPS? [y/N] '
+    printf '  The protected root service manages Docker, storage and a dedicated firewall table. Back up and enable it? [y/N] '
     read -r confirm </dev/tty
     [[ "$confirm" == [Yy] ]] || exit 0
     backup
-    args=("$host" --enable-native)
+    args=("$host" --enable-native --public)
     if [[ "$mode" == proxy ]]; then args+=(--proxy); fi
     exec bash ./install.sh "${args[@]}" ;;
   8|9|cloud-on|cloud-off)

@@ -1,0 +1,31 @@
+[Unit]
+Description=Sysactyl native host and disk service
+After=docker.service network-online.target nftables.service
+Requires=docker.service
+PartOf=docker.service
+StartLimitIntervalSec=90
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/sysactyl-host
+Environment=SYSACTYL_HOST_GUARD=1
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+UMask=0077
+ExecStart=/usr/bin/python3 -EsB /opt/sysactyl-host/agent.py
+Restart=always
+RestartSec=4
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LimitCORE=0
+LimitNOFILE=4096
+TasksMax=192
+MemoryMax=896M
+
+[Install]
+WantedBy=multi-user.target

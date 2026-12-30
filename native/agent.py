@@ -12,10 +12,17 @@ import subprocess
 import threading
 import time
 
+PROTECTED = os.environ.get('SYSACTYL_HOST_GUARD') == '1'
+if PROTECTED:
+    import isolation as host
+    HostFault = host.Fault
+else:
+    HostFault = type('HostFault',(Exception,),{})
+
 IMAGE = 'sysactyl-native:local'
 PREFIX = 'sysactyl-n-'
 TAG = 'lol.swyve.sysactyl'
-SOCKET = '/run/sysactyl/control.sock'
+SOCKET = str(host.IPC/'control.sock') if PROTECTED else '/run/sysactyl/control.sock'
 ENGINE = '/var/run/docker.sock'
 RUNTIMES = {
     'node': ('node:24-bookworm-slim', 'js'),
@@ -42,6 +49,7 @@ def check(condition, msg='Invalid node request'):
 
 def validate(s):
     check(isinstance(s, dict) and re.fullmatch('[0-9a-f]{32}', s.get('key','')))
+    check((s.get('guarded') is True)==PROTECTED,'Deployment storage profile mismatch. Check the original node.')
     check(s.get('runtime') in RUNTIMES)
     ext = RUNTIMES[s['runtime']][1]
     check(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,58}\.' + ext, s['entry']))
@@ -89,12 +97,33 @@ def label(s):
     return ['--label', TAG+'='+s['key']]
 
 
+def mount(name,s,kind,path):
+    if PROTECTED:
+        return 'type=bind,src='+host.source(s,kind)+',dst='+path+',bind-propagation=rprivate'
+    return f'type=volume,src={name}-{kind},dst={path}'
+
+
+def network_options(s):
+    return ['--dns=1.1.1.1','--dns=1.0.0.1'] if PROTECTED else []
+
+
+def verify_network(name,s):
+    if PROTECTED:
+        net=inspect('network',name,s['key'])
+        check(net and net['Driver']=='bridge' and net['Options'].get('com.docker.network.bridge.name')==host.bridge(s)
+              and net['Options'].get('com.docker.network.bridge.enable_icc')=='false','Tenant network policy mismatch.')
+        host.firewall()
+
+
 def disk(name, s, op, a=None):
+    if PROTECTED and op=='disk':
+        used,free=host.usage(s)
+        return {'disk':used,'free':free}
     opts = ['run','--rm','-i',*SECURE,'--user=1000:1000','--pids-limit=48',
             '--cpus=1','--memory=640m','--network=' + ('bridge' if op=='seed' and s['runtime']=='paper' else 'none'),
-            '--mount',f'type=volume,src={name}-data,dst=/data']
+            '--mount',mount(name,s,'data','/data')]
     if op in ('backup','restore','backups','dropBackup','seed'):
-        opts += ['--mount',f'type=volume,src={name}-backup,dst=/backup']
+        opts += ['--mount',mount(name,s,'backup','/backup')]
     opts += ['--entrypoint','python3',IMAGE,'/opt/sysactyl/disk.py']
     status = json.loads(docker(*opts, data=json.dumps([op, a or {}, s]).encode(), timeout=570))
     check('error' not in status, status.get('error'))
@@ -110,22 +139,28 @@ def create(name, s):
     image=RUNTIMES[s['runtime']][0]
     if docker('image','inspect',image,missing=True) is None:
         docker('pull', image, timeout=300)
-    for suffix in ('-data','-backup'):
-        if not inspect('volume', name+suffix, key):
-            docker('volume','create',*label(s),name+suffix)
-            check(inspect('volume', name+suffix, key))
+    if PROTECTED:
+        host.setup(s,create=True)
+    else:
+        for suffix in ('-data','-backup'):
+            if not inspect('volume', name+suffix, key):
+                docker('volume','create',*label(s),name+suffix)
+                check(inspect('volume', name+suffix, key))
     if not inspect('network',name,key):
-        docker('network','create',*label(s),'--opt','com.docker.network.bridge.enable_icc=false',name)
+        bridge=['--opt','com.docker.network.bridge.name='+host.bridge(s)] if PROTECTED else []
+        docker('network','create',*label(s),*bridge,'--opt','com.docker.network.bridge.enable_icc=false',name)
+    verify_network(name,s)
     disk(name,s,'seed')
     runtime=s['runtime']
     start={'node':['node','--',s['entry']], 'python':['python3','-u',s['entry']]}
     command=start.get(runtime, ['java','-Xms128M',f"-Xmx{int(s['ram']*768)}M",'-jar',s['entry'],'nogui'])
+    restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
     docker('create','--name',name,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
-           *SECURE,'--init','--interactive','--restart='+('unless-stopped' if s.get('restart') is True else 'no'),'--user=1000:1000','--pids-limit=256','--network',name,
+           *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
            '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
            '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
            '--env','PORT='+str(s['inside']),'--env','SERVER_PORT='+str(s['inside']),
-           '--mount',f'type=volume,src={name}-data,dst=/data','--stop-timeout=35',
+           '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
            '--publish',f"{s['ip']}:{s['port']}:{s['inside']}/tcp",image,*command)
     return inspect('container',name,key)
 
@@ -189,11 +224,12 @@ def transfer(name,s,op,a):
         pub=a.get('publicKey','').strip().split()
         check(len(pub)>=2 and pub[0]=='ssh-ed25519' and re.fullmatch(r'AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}',pub[1]), 'Paste one OpenSSH Ed25519 public key')
         check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
-        docker('run','-d','--name',side,*label(s),*SECURE,'--network',name,
+        verify_network(name,s)
+        docker('run','-d','--name',side,*label(s),*SECURE,'--network',name,*network_options(s),
                '--memory=128m','--pids-limit=40','--cpus=0.5','--cap-add=SYS_CHROOT','--cap-add=SETUID',
                '--cap-add=SETGID','--cap-add=CHOWN','--cap-add=DAC_OVERRIDE',
                '--tmpfs','/run:rw,nosuid,nodev,size=8m,mode=755','--env','PLAYER_KEY='+' '.join(pub[:2]),
-               '--mount',f'type=volume,src={name}-data,dst=/jail/data',
+               '--mount',mount(name,s,'data','/jail/data'),
                '-p',s['ip']+'::2222/tcp','--entrypoint','python3',IMAGE,'/opt/sysactyl/sftp.py')
         time.sleep(.8)
         ssh=inspect('container',side,s['key'])
@@ -214,6 +250,9 @@ def remove(name,s,c):
         docker('rm',c['Id'])
     if inspect('network',name,key):
         docker('network','rm',name)
+    if PROTECTED:
+        host.destroy(s)
+        return {'removed':True}
     for suffix in ('-data','-backup'):
         if inspect('volume',name+suffix,key):
             docker('volume','rm',name+suffix)
@@ -222,20 +261,40 @@ def remove(name,s,c):
 
 def operation(s,op,a):
     if op=='health':
-        return {'version':docker('version','--format','{{.Server.Version}}').strip()}
+        if PROTECTED:
+            host.firewall()
+        return {'version':docker('version','--format','{{.Server.Version}}').strip(),
+                'protected':PROTECTED,'reservable':host.space()//2 if PROTECTED else None}
     name=validate(s)
     with LOCKS[int(s['key'][:4],16)%len(LOCKS)]:
         c=inspect('container',name,s['key'])
         if op=='remove':
             return remove(name,s,c)
         if op=='deploy':
+            if PROTECTED:
+                host.firewall()
             c=create(name,s)
+            if PROTECTED:
+                host.setup(s)
+                verify_network(name,s)
             if s['runtime']!='jar' and not c['State']['Running']:
                 docker('start',c['Id'])
+                if PROTECTED:
+                    host.mark(s,True)
             return {'created':True}
         check(c, 'Managed container missing. Check the node.')
         check(c['Config']['Labels'][TAG+'.spec']==json.dumps(s,sort_keys=True), 'Container configuration mismatch')
         active=c['State']['Running']
+        if PROTECTED and op not in ('stop','kill','sftpClose','logs'):
+            host.firewall()
+            host.setup(s)
+        if op=='suspend':
+            transfer(name,s,'sftpClose',{})
+            if PROTECTED:
+                host.mark(s,False)
+            if active or c['State'].get('Restarting'):
+                docker('stop',c['Id'],timeout=60)
+            return {'suspended':True}
         if op in ('sftp','sftpOpen','sftpClose'):
             return transfer(name,s,op,a)
         if op in DISK_COMMANDS:
@@ -249,10 +308,17 @@ def operation(s,op,a):
         if op=='command':
             return send(c,a.get('line'))
         if op in ('stop','start','restart','kill'):
+            if PROTECTED:
+                if op in ('stop','kill'):
+                    host.mark(s,False)
+                else:
+                    verify_network(name,s)
             if op in ('start','restart'):
                 check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
             if op=='restart' or active!=(op=='start'):
                 docker(op,c['Id'],timeout=70)
+            if PROTECTED and op in ('start','restart'):
+                host.mark(s,True)
             return {'message':'Power request completed'}
         if op in ('metrics','guard'):
             size=disk(name,s,'disk')['disk']
@@ -283,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 SLOTS.release()
             payload=json.dumps(result).encode()
-        except Problem as e:
+        except (Problem,HostFault) as e:
             payload=json.dumps({'error':str(e)}).encode()
         except Exception as e:
             print('Node operation failed:',type(e).__name__,flush=True)
@@ -318,12 +384,57 @@ def guard():
             print('Storage check failed:',type(e).__name__,flush=True)
 
 
+def protected_guard():
+    # No restart-unless-stopped in this mode. Restore mounts and rules before any cold starts.
+    pending=set()
+    while True:
+        try:
+            host.firewall()
+            break
+        except Exception:
+            print('Network policy unavailable. Keeping services stopped.',flush=True)
+            time.sleep(5)
+    try:
+        pending.update(docker('ps','-a','--filter','label='+TAG,'--format','{{.Label "'+TAG+'"}}').splitlines())
+    except Exception:
+        print('Cannot list saved servers. Restart the node service.',flush=True)
+    while True:
+        try:
+            host.firewall()
+            for key in list(pending):
+                if not re.fullmatch('[0-9a-f]{32}',key):
+                    pending.discard(key)
+                    continue
+                try:
+                    with LOCKS[int(key[:4],16)%len(LOCKS)]:
+                        c=inspect('container',PREFIX+key,key)
+                        if c:
+                            spec=json.loads(c['Config']['Labels'][TAG+'.spec'])
+                            check(spec['key']==key and validate(spec))
+                            host.setup(spec)
+                            if host.wanted(spec) and not c['State']['Running']:
+                                operation(spec,'start',{})
+                        pending.discard(key)
+                except Exception as e:
+                    print('Recovery failed:',key[:8],type(e).__name__,flush=True)
+        except Exception:
+            print('Tenant firewall drift detected. Stopping managed workloads.',flush=True)
+            with contextlib.suppress(Exception):
+                ids=docker('ps','--filter','label='+TAG,'--format','{{.ID}}').split()
+                if ids:
+                    docker('stop','-t','1',*ids,timeout=30)
+        time.sleep(5)
+
+
 if __name__=='__main__':
+    os.umask(0o077)
+    if PROTECTED:
+        host.initialize()
     with contextlib.suppress(FileNotFoundError):
         os.unlink(SOCKET)
     os.umask(0o077)
     with Server(SOCKET,Handler) as service:
         os.chmod(SOCKET,0o600)
         os.chown(SOCKET,1000,1000)
-        threading.Thread(target=guard,daemon=True).start()
+        threading.Thread(target=protected_guard if PROTECTED else guard,daemon=True).start()
         service.serve_forever()

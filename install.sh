@@ -9,14 +9,17 @@ check=0
 cloud=0
 guided=0
 upgrade=0
+profile=private
 for arg in "$@"; do
   case "$arg" in
     --proxy) mode=proxy ;;
+    --private) profile=private ;;
+    --public) profile=host ;;
     --check) check=1 ;;
     --cloud) cloud=1 ;;
     --guided) guided=1 ;;
     --enable-native) upgrade=1 ;;
-    --help|-h) echo 'Usage: bash install.sh [hostname] [--cloud] [--proxy] [--check]'; exit 0 ;;
+    --help|-h) echo 'Usage: bash install.sh [hostname] [--cloud] [--proxy] [--public|--private] [--check]'; exit 0 ;;
     -*) fail "Unknown option $arg" ;;
     *) [[ -z "$domain" ]] || fail 'Give a single hostname.'; domain="$arg" ;;
   esac
@@ -34,7 +37,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'
@@ -51,6 +54,7 @@ if (( EUID != 0 )); then
   if ((guided)); then args+=(--guided); fi
   if ((cloud)); then args+=(--cloud); fi
   if ((upgrade)); then args+=(--enable-native); fi
+  if [[ "$profile" == private ]]; then args+=(--private); else args+=(--public); fi
   exec sudo bash ./install.sh "${args[@]}"
 fi
 if ((guided)) && [[ ! -f .env ]]; then
@@ -116,7 +120,7 @@ install_engine(){
 if ! (command -v docker >/dev/null && docker compose version >/dev/null 2>&1); then install_engine; fi
 docker compose version >/dev/null || fail 'Install Docker Compose v2.'
 docker info >/dev/null || fail 'The Docker service must be running.'
-unset DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
+unset DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
 fresh=0
 if [[ ! -e .env ]]; then
   fresh=1
@@ -130,11 +134,25 @@ if [[ ! -e .env ]]; then
     [[ -z "$(ss -H -ltn 'sport = :3030')" ]] || fail 'Port 3030 is already occupied. Free it or adjust the Compose loopback port before installation.'
   fi
 fi
+if ((!fresh && !upgrade)); then
+  if grep -qx 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then profile=host; else profile=private; fi
+fi
+if [[ "$profile" == host ]]; then
+  # shellcheck source=native/host.sh
+  source ./native/host.sh
+  check_host
+fi
 if ((fresh||upgrade)); then
   [[ -S /var/run/docker.sock ]] || fail 'Native mode requires a local Docker Engine on /var/run/docker.sock.'
+  overlay=compose.native.yaml
   ram=$(awk '/MemTotal/ {printf "%d", $2*0.72/1024}' /proc/meminfo)
   volume=$(docker info --format '{{.DockerRootDir}}')
   disk=$(df -Pk "$volume" | awk 'NR==2 {printf "%d",$4*0.70/1024}')
+  if [[ "$profile" == host ]]; then
+    overlay=compose.host.yaml
+    disk=$(df -Pk /var/lib/sysactyl-host/volumes | awk 'NR==2 {r=$2/10; if(r<2097152)r=2097152; printf "%d",($4-r)*0.40/1024}')
+    ram=$(awk '/MemTotal/ {printf "%d", ($2-1048576)*0.80/1024}' /proc/meminfo)
+  fi
   ((ram>=1024 && disk>=1024)) || fail 'Leave at least 1 GiB each for native RAM and storage after overhead.'
   (( ram > 4194304 )) && ram=4194304
   (( disk > 10485760 )) && disk=10485760
@@ -146,15 +164,20 @@ if ((fresh||upgrade)); then
     printf '\nSYSACTYL_CLOUD=1\n' >> .env
   fi
   if ! grep -q '^COMPOSE_FILE=' .env; then
-    printf '\nCOMPOSE_FILE=compose.yaml:compose.native.yaml\nNATIVE_RAM_MB=%s\nNATIVE_DISK_MB=%s\n' "$ram" "$disk" >> .env
+    printf '\nCOMPOSE_FILE=compose.yaml:%s\nNATIVE_RAM_MB=%s\nNATIVE_DISK_MB=%s\n' "$overlay" "$ram" "$disk" >> .env
   else
-    grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env || fail 'Check custom Compose files before enabling native mode.'
+    grep -Fxq "COMPOSE_FILE=compose.yaml:$overlay" .env || fail 'Check custom Compose files before enabling native mode.'
   fi
 fi
 chmod 600 .env
 docker compose config --quiet
 echo '  [04/05] Building selected services'
-if grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
+if [[ "$profile" == host ]]; then
+  echo '  Installing host service, kernel-backed storage and restricted tenant networking.'
+  docker compose --profile node-build build app helper
+  install_host
+elif grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
+  echo '  Private mode. Do not accept untrusted customers.'
   echo '  Native daemon enabled. Only the daemon receives Docker socket access.'
   echo '  For private testing, restrict game and SFTP ports in your VPS provider firewall.'
   docker compose build app daemon
@@ -176,7 +199,10 @@ if command -v curl >/dev/null; then
   for attempt in {1..15}; do
     if curl -fs --max-time 2 -H "Host: $domain" http://127.0.0.1:3030/login >/dev/null; then
       echo '  OK · Local login page responded.'
-      if grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
+      if [[ "$profile" == host ]]; then
+        /usr/bin/python3 -EsB native/isolation.py --status
+        echo '  Review quotas and ports in Admin > Native daemon before opening registration.'
+      elif grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
         docker compose exec -T daemon docker version --format '  OK · Native daemon connected to Docker {{.Server.Version}}'
         echo '  Open Servers to deploy. Review ports and capacity under Admin > Nodes.'
       fi
