@@ -166,6 +166,20 @@ def launch(s):
     return inside,flags,argv
 
 
+def container_args(name,s,image):
+    inside,flags,command=launch(s)
+    restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
+    sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
+    runtime_flags=['--runtime=runsc'] if sandbox else []
+    return ['create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
+           *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
+           '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
+           '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
+           '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),
+           '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
+           *flags,image,*command]
+
+
 def create(name, s):
     key=s['key']
     prior=inspect('container',name,key)
@@ -190,17 +204,7 @@ def create(name, s):
     verify_network(name,s)
     if not (PROTECTED and s.get('migrated') is True):
         disk(name,s,'seed')
-    inside,flags,command=launch(s)
-    restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
-    sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
-    runtime_flags=['--runtime=runsc'] if sandbox else []
-    docker('create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
-           *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
-           '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
-           '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
-           '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),
-           '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
-           *flags,image,*command)
+    docker(*container_args(name,s,image))
     return inspect('container',name,key)
 
 

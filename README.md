@@ -97,7 +97,7 @@ Each new operator enters their **own** hostname. The installer fetches this repo
 | **Support** | Customer tickets, staff inbox, private notes and activity history | Owner sets staff access and support details |
 | **Identity** | Themes, visual patterns and separate editable hosting and panel policies | Publish your own operator details and retention practices |
 
-Configure providers through the private `.env` file. New external connections use `REMOTE_APP_*`, `REMOTE_METRICS_*` and `REMOTE_PLAYER_*`. Compose also reads previous names when the new variables are unset. For direct Node deployments, update the prefixes before switching versions. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
+Configure providers through the private `.env` file. New external connections use `REMOTE_APP_*`, `REMOTE_METRICS_*` and `REMOTE_PLAYER_*`. Before upgrading either Compose or a direct Node deployment, back up `.env` privately. Rename the legacy provider prefix to `REMOTE_` on each `APP_`, `METRICS_` and `PLAYER_` setting, retaining its suffix and value. Legacy aliases are no longer read. Restart the application and check all configured connections. [Environment reference](.env.example) lists the settings. Keep credentials out of Git, browser code, tickets and screenshots.
 
 ## Server eggs
 
