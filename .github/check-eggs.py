@@ -52,6 +52,9 @@ def prepare(root,s,kit,args,image):
     if s['runtime'] in ['node','python'] or s.get('kit') in ['static','mumble']:
         disk.ROOT=root
         disk.seed(s)
+        # Hand the test seed to the container UID even when the runner uses a different UID.
+        for item in root.rglob('*'):
+            item.chmod(0o755 if item.is_dir() else 0o644)
         return 'voice' if s.get('kit')=='mumble' else 'starter'
     if s.get('kit') in ['php83','php84']:
         entry.write_text('<?php echo "Server online";')
@@ -76,6 +79,13 @@ def prepare(root,s,kit,args,image):
         args[args.index(image):args.index(image)]=['--entrypoint','/data/probe']
         return 'image'
     if s['kit']=='luanti':
+        # Minimal, self-authored game for an actual headless engine launch.
+        for base in ('.minetest','.luanti'):
+            game=root/base/'games'/'minetest'
+            (game/'mods'/'heartbeat').mkdir(parents=True)
+            (game/'game.conf').write_text('name = Sysactyl test game\\n')
+            (game/'mods'/'heartbeat'/'init.lua').write_text('minetest.log("action", "SYS-ACTIVE")')
+        (root/'minetest.conf').write_text('server_announce = false\\n')
         return 'luanti'
     # Keep the production entrypoint path and argument list, using an explicit test binary.
     target=root/kit['cmd'][0].removeprefix('/data/').removeprefix('./')
@@ -103,6 +113,10 @@ def check_ports(kind,s,kit):
                 response=c.recv(128)
                 assert len(response)>=24 if kind=='voice' else response==b'sx-test'
 
+def logs(name):
+    p=sp.run(['docker','logs','--tail','30',name],capture_output=True,text=True)
+    return p.stdout+p.stderr
+
 def run(t,s,kit,image,result):
     name='sx-check-'+s['key']
     root=build/str(t['id'])
@@ -126,9 +140,9 @@ def run(t,s,kit,image,result):
         for attempt in range(26):
             time.sleep(.3)
             if docker('inspect','-f','{{.State.Running}}',name)!='true':
-                raise RuntimeError('Process exited: '+docker('logs','--tail','4',name)[-250:])
+                raise RuntimeError('Process exited: '+logs(name)[-400:])
             if kind=='luanti':
-                if 'listening' in docker('logs','--tail','20',name).lower():
+                if 'SYS-ACTIVE' in logs(name) and (':%04X ' % s['port']) in docker('exec',name,'cat','/proc/net/udp','/proc/net/udp6'):
                     return
                 continue
             try:
@@ -137,7 +151,7 @@ def run(t,s,kit,image,result):
             except (OSError,AssertionError) as err:
                 if attempt==25:
                     raise RuntimeError('No protocol response: '+str(err))
-        raise RuntimeError('No game readiness signal')
+        raise RuntimeError('No game readiness signal '+logs(name)[-360:])
     finally:
         sp.run(['docker','rm','-f','-v',name],capture_output=True)
         docker('network','rm',name)
@@ -162,7 +176,7 @@ if __name__=='__main__':
     with concurrent.futures.ThreadPoolExecutor(3) as workers:
         pulled=dict(zip(images,workers.map(pull,images)))
     results=[]
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         build=Path(tmp)
         call('gcc','-static','-Wall','-O2','.github/probe.c','-o',build/'probe')
         call('javac','--release','8','-d',build,'.github/Probe.java')

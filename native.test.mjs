@@ -626,3 +626,77 @@ test('Dedicated conversion · migrate a stopped container, its snapshot and its 
   await until(async()=> (await fresh.node('metrics')).status==='running')
   for(const item of [...old,'sysactyl_app_data'])assert.equal(run('docker','volume','inspect','--format','{{.Name}}',item).trim(),item)
 })
+
+test('Two hosts · protected panel and a separate Linux worker over private mTLS',{
+  skip:!(real&&process.env.SYSACTYL_PAIR_TEST==='1'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'
+    &&process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main'),
+  timeout:750000
+},async()=>{
+  const owner=client(3030,'https://cloud.example.com')
+  const password=readFileSync(process.env.SYSACTYL_LAB_LOG,'utf8').match(/Initial password: (\w+)/)?.[1]
+  assert.ok(password)
+  await owner.login(password)
+  await enroll(owner,password)
+  const fields=['Worker VM','Private lab','worker.example.com','HTTPS','9443','2022','2048','6144','0','0','/data','16','Public','Direct','Off']
+  await owner.act({do:'nodeCreate',...Object.fromEntries(fields.map((v,i)=>['f'+i,v]))})
+  await owner.act({do:'nodeAdd',id:2,ip:'192.168.247.2',alias:'worker.example.com',ports:'28070-28071'})
+  const checkWorker=()=>owner.node('health',{worker:2},200,'node')
+  assert.ok((await checkWorker()).protected)
+  console.log('Verified worker identity, capacity and protected mode')
+  await owner.act({...request,node:2})
+  await until(async()=>{
+    const page=await owner.send('/servers/1')
+    if(/>Failed</.test(page))throw Error('Worker deployment failed '+page.split('<main').pop().replace(/<[^>]+>/g,' ').slice(0,420))
+    return page.includes('Open console')
+  },760)
+  const remoteOnline=async()=>{
+    try{
+      const res=await fetch('http://192.168.247.2:28070/',{signal:AbortSignal.timeout(2200)})
+      return res.ok&&(await res.text()).trim()==='Server online'
+    }catch{return false}
+  }
+  const local=()=>execFileSync('docker',['ps','-aq','--filter','label=lol.swyve.sysactyl'],{encoding:'utf8'}).trim()
+  await until(remoteOnline)
+  assert.equal(local(),'')
+  assert.equal((await owner.node('traffic')).mbps,100)
+  const metrics=await owner.node('metrics')
+  assert.equal(metrics.status,'running')
+  assert.ok(metrics.ram>0&&metrics.disk>0)
+  await owner.node('command',{line:'status'})
+  await until(async()=> (await owner.node('logs')).text.includes('Online for'))
+  console.log('Verified actual remote HTTP, metrics, bandwidth and console')
+  const path='remote.txt',data=Buffer.from('remote original').toString('base64')
+  await owner.node('write',{path,data})
+  const {hash}=await owner.node('read',{path})
+  await owner.node('stop')
+  await owner.node('backup')
+  const backup=(await owner.node('backups')).items[0].id
+  await owner.node('write',{path,hash,data:Buffer.from('modified').toString('base64')})
+  await owner.node('restore',{backup,confirm:'restore'})
+  assert.equal((await owner.node('read',{path})).hash,hash)
+  await owner.node('dropBackup',{backup,confirm:'dropBackup'})
+  await owner.node('start')
+  await owner.node('restart')
+  await until(remoteOnline)
+  await owner.act({do:'nodeToggle',id:2})
+  await owner.node('restart',{},409)
+  await owner.act({do:'nodeToggle',id:2})
+  console.log('Verified remote snapshots, power and maintenance mode')
+  const link=state=>execFileSync('sudo',['ip','link','set','dev','sxlab0',state])
+  try{
+    link('down')
+    await owner.node('health',{worker:2},503,'node')
+    await owner.node('logs',{},503)
+    assert.equal(local(),'')
+    assert.ok((await owner.node('health',{},200,'node')).protected)
+  }finally{link('up')}
+  await until(remoteOnline)
+  assert.ok((await checkWorker()).protected)
+  assert.equal((await owner.node('read',{path})).hash,hash)
+  console.log('Verified outage handling, no local fallback, reconnect and data persistence')
+  await owner.act({do:'nativeJob',op:'remove',id:1,confirm:'DELETE 1'})
+  await until(async()=>/Retired/.test(await owner.send('/servers/1')),90)
+  await owner.node('logs',{},404)
+  await owner.act({do:'nodeRemove',id:2,ip:'192.168.247.2',ports:'28070-28071'})
+  assert.equal(await remoteOnline(),false)
+})

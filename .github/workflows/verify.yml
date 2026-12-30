@@ -110,3 +110,16 @@ jobs:
           path: eggs-*.json
           retention-days: 14
           if-no-files-found: error
+  two-hosts:
+    if: github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - name: Install separate panel and worker VMs and exercise private mTLS
+        run: bash .github/two-hosts.sh
