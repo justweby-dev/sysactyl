@@ -22,6 +22,7 @@ test('Accounts, tickets, credits, purchases, node isolation, port safety, themes
   let cookie=''
   const send=async (path,p,expected,origin=url)=>{
    const r=await fetch(url+path,{method:p?'POST':'GET',redirect:'manual',headers:{cookie,origin},body:p?new URLSearchParams(p):undefined})
+   if(path==='/login')assert.equal(r.headers.get('referrer-policy'),'same-origin')
    if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0]
    const html=await r.text()
    assert.equal(r.status,expected,`${path} ${p?.do||''} ${r.status} ${html.match(/<p>(.+?)<\/p>/)?.[1]||''}`)

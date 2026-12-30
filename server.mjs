@@ -582,7 +582,8 @@ const service=http.createServer({maxHeaderSize:16384,headersTimeout:10000,reques
  res.setHeader('Cross-Origin-Opener-Policy','same-origin')
  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
  if(tls)res.setHeader('Strict-Transport-Security','max-age=31536000')
- res.setHeader('Referrer-Policy','no-referrer')
+ // Preserve Origin on same-site form posts. Keep cross-origin referrers private.
+ res.setHeader('Referrer-Policy','same-origin')
  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; font-src 'self' data:; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
  try{
    check(req.headers.host===base.host,'Unexpected hostname.',400)
