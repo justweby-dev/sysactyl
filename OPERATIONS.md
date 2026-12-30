@@ -23,7 +23,7 @@ sudo bash manage.sh pair 2 10.0.0.4
 sudo scp /var/lib/sysactyl-host/worker-2.json root@10.0.0.4:/root/worker-2.json
 ```
 
-3. On the **worker** VPS, open a root shell, review the bootstrap and run the worker installer. It installs the native service without a second web panel. Keep both machines on matching revisions.
+3. On the **worker** VPS, open a root shell. Check that the transferred bundle is a regular root-owned file with mode 0400 or 0600. Review the bootstrap and run the worker installer. It installs the native service without a second web panel. Keep both machines on matching revisions.
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) --worker=/root/worker-2.json
@@ -31,6 +31,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/g
 
 4. Under **Admin → Native daemon**, verify the new worker. Deploy a test server there as owner. Verify the new container exists on that worker and its external address is reachable. Check the provider firewall before changing node access to Public. Maintenance blocks new deployments and ordinary changes, while stop and credential revocation remain available.
 5. Securely archive the pairing material, remove temporary transport copies and plan certificate rotation before 365 days. The panel reads `/var/lib/sysactyl-host/ipc/peer-2.json` and the worker reads `/var/lib/sysactyl-host/listener.json`. Each pair has its own CA and mutual TLS credentials. Keep the client key on the panel and the server key on the worker. Losing the pairing blocks remote control. Jobs stay assigned to their chosen node.
+
+For upgrades, update the panel first. Worker health requests carry the destination node ID. An older panel cannot run a health check against an upgraded worker.
 
 For rotation, pause workloads and close SFTP before enabling maintenance. Move the old client, server bundle and listener files into root-only storage on their respective machines, keeping the old IDs. Repeat pairing with the same node ID. On a worker already containing servers, use its original checkout and `sudo bash install.sh --worker=/root/worker-2.json`. Restart the worker service and verify it before ending maintenance. Restore the saved identities together if rotation fails. For a suspected compromise, block network access first and replace both credentials.
 

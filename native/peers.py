@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import socketserver
+import stat
 import ssl
 import subprocess
 import sys
@@ -70,6 +71,21 @@ def pair(identifier,address):
     print('Transfer this private worker bundle over SSH, then remove the transport copy:',node)
 
 
+def load_identity(path):
+    check(path.is_absolute(),'Use an absolute worker bundle path.')
+    flags=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC
+    with os.fdopen(os.open(path,flags),'rb') as fh:
+        st=os.fstat(fh.fileno())
+        check(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and
+              stat.S_IMODE(st.st_mode) in (0o400,0o600) and 0<st.st_size<=32768,
+              'Require a root-owned, private worker bundle with mode 0400 or 0600.')
+        identity=json.loads(fh.read(32769))
+    check(isinstance(identity,dict) and set(identity)=={'id','host','ca','key','cert'}
+          and all(type(x) is str for x in identity.values()),'Malformed worker bundle.')
+    endpoint(identity['id'],identity['host'])
+    return identity
+
+
 def context(identity):
     endpoint(identity['id'],identity['host'])
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -95,7 +111,11 @@ class Listener(socketserver.ThreadingMixIn,socketserver.TCPServer):
         super().__init__((identity['host'],port),handler)
     def process_request(self,request,address):
         if self.capacity.acquire(blocking=False):
-            super().process_request(request,address)
+            try:
+                super().process_request(request,address)
+            except BaseException:
+                self.capacity.release()
+                raise
         else:
             self.shutdown_request(request)
     def process_request_thread(self,request,address):
@@ -117,7 +137,7 @@ def listen(handler):
     file=BASE/'listener.json'
     if not file.exists():
         return
-    server=Listener(json.loads(file.read_text()),handler)
+    server=Listener(load_identity(file),handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     print('Private worker listener enabled for node',server.identifier,flush=True)
 
@@ -128,11 +148,11 @@ if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='pair':
         pair(*sys.argv[2:])
     elif len(sys.argv)==3 and sys.argv[1]=='join':
-        identity=json.loads(Path(sys.argv[2]).read_text())
+        identity=load_identity(Path(sys.argv[2]))
         context(identity)
         dest=BASE/'listener.json'
         if dest.exists():
-            check(json.loads(dest.read_text())==identity,'Worker already paired. Follow the rotation steps.')
+            check(load_identity(dest)==identity,'Worker already paired. Follow the rotation steps.')
         else:
             save(dest,identity)
     else:

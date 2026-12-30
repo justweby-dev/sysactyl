@@ -102,6 +102,13 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
    assert.ok(entry.requirements.memoryGiB>=1&&entry.requirements.diskGiB>=1)
    profiles.push(entry)
  }
+ const consent=profiles.map((p,i)=>p.requirements.acceptEula?i+1:null).filter(Boolean)
+ assert.equal(consent.length,16)
+ for(const template of consent){
+   const response=await b.act({...request,template},400)
+   assert.match(response,/accept the Minecraft EULA/)
+ }
+ assert.ok(!calls.some(([op])=>op==='deploy'))
  assert.equal(profiles.filter(t=>t.standard).length,14)
  assert.equal(profiles.filter(t=>t.setup==='automatic').length,13)
  assert.deepEqual(JSON.parse(await o.send('/downloads/egg/paper')),profiles[2])
@@ -482,7 +489,11 @@ sys.path.insert(0,'native')
 import agent
 for key,k in agent.KITS.items():
     s={'runtime':'kit','kit':key,'key':'a'*32,'inside':k['inside'],'ram':k['ram'],'disk':k['disk'],'cpu':100,'port':25000,
-       'extra':[25000+i for i in range(1,len(k['ports']))],'ip':'127.0.0.1','entry':k['entry'],'eula':bool(k.get('eula'))}
+       'extra':[25000+i for i in range(1,len(k['ports']))],'ip':'127.0.0.1','entry':k['entry'],'eula':False}
+    if k.get('eula'):
+        try: agent.validate(s)
+        except agent.Problem: continue
+        raise AssertionError('Consent required')
     agent.validate(s)
     inside,flags,argv=agent.launch(s)
     assert flags.count('--publish')==sum(2 if p=='both' else 1 for p in k['ports'])

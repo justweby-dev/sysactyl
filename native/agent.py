@@ -180,6 +180,52 @@ def container_args(name,s,image):
            *flags,image,*command]
 
 
+def checked_image(raw):
+    """Resolve the local image once and refuse unmetered anonymous volumes."""
+    image=json.loads(raw)[0]
+    check(re.fullmatch(r'sha256:[0-9a-f]{64}',image['Id']),'Cannot identify the selected runtime.')
+    check(set(image['Config'].get('Volumes') or {}) <= {'/data'},
+          'This runtime declares additional storage. Choose a single-volume image.')
+    return image['Id']
+
+
+def verify_policy(name,s,c,bind_path):
+    """Fail closed before a tenant starts. Cleanup and stop remain available."""
+    msg='Tenant isolation settings changed. Inspect this deployment before starting it.'
+    check(c,msg)
+    h=c['HostConfig']
+    opts=set(h.get('SecurityOpt') or [])
+    check(not h.get('Privileged') and not h.get('CapAdd') and not h.get('Devices') and
+          not h.get('DeviceRequests') and not h.get('DeviceCgroupRules') and
+          set(h.get('CapDrop') or [])=={'ALL'} and h['ReadonlyRootfs'] and
+          opts in ({'no-new-privileges'},{'no-new-privileges:true'}) and
+          h['NetworkMode']==name and h.get('PidMode','') in ('','private') and
+          h.get('IpcMode','') in ('','private','shareable') and not h.get('PublishAllPorts') and
+          c['Config']['User']=='1000:1000' and c['Config']['WorkingDir']=='/data',msg)
+    check(h['Memory']==h['MemorySwap']==s['ram']*1024**3 and h['NanoCpus']==s['cpu']*10**7
+          and h['PidsLimit']==256 and set(h.get('Tmpfs') or {})=={'/tmp'},msg)
+    paths=[m for m in c['Mounts'] if m.get('Type')!='tmpfs']
+    check(len(paths)==1 and paths[0]['Destination']=='/data' and paths[0]['RW'],msg)
+    m=paths[0]
+    if bind_path:
+        check(m['Type']=='bind' and m['Source']==bind_path and m['Propagation']=='rprivate',msg)
+    else:
+        check(m['Type']=='volume' and m['Name']==name+'-data' and m['Driver']=='local',msg)
+    _,flags,_=launch(s)
+    expected={}
+    for i,key in enumerate(flags):
+        if key=='--publish':
+            ip,port,destination=flags[i+1].split(':')
+            expected[destination]=[{'HostIp':ip,'HostPort':port}]
+    check(h['PortBindings']==expected,msg)
+    if PROTECTED and (host.ROOT/'require-runsc').exists():
+        check(h['Runtime']=='runsc','Sandbox required. Migrate this legacy container first.')
+
+
+def verify_tenant(name,s,c):
+    verify_policy(name,s,c,host.source(s,'data') if PROTECTED else None)
+
+
 def create(name, s):
     key=s['key']
     prior=inspect('container',name,key)
@@ -189,10 +235,13 @@ def create(name, s):
             check(prior['HostConfig']['Runtime']=='runsc','This container requires a sandbox migration.')
         return prior
     image=KITS[s['kit']]['image'] if s['runtime']=='kit' else RUNTIMES[s['runtime']][0]
-    if docker('image','inspect',image,missing=True) is None:
+    raw=docker('image','inspect',image,missing=True)
+    if raw is None:
         docker('pull', image, timeout=300)
+        raw=docker('image','inspect',image)
+    image=checked_image(raw)
     if PROTECTED:
-        host.setup(s,create=True)
+        host.setup(s,create=s.get('migrated') is not True)
     else:
         for suffix in ('-data','-backup'):
             if not inspect('volume', name+suffix, key):
@@ -321,6 +370,7 @@ def operation(s,op,a):
             if PROTECTED:
                 host.setup(s)
                 verify_network(name,s)
+            verify_tenant(name,s,c)
             start_now=KITS[s['kit']].get('auto',False) if s['runtime']=='kit' else s['runtime']!='jar'
             if start_now and not s.get('migrated') and not c['State']['Running']:
                 docker('start',c['Id'])
@@ -361,8 +411,8 @@ def operation(s,op,a):
                     host.mark(s,False)
                 else:
                     verify_network(name,s)
-                    check(not (host.ROOT/'require-runsc').exists() or c['HostConfig']['Runtime']=='runsc','Sandbox required. Migrate this legacy container first.')
             if op in ('start','restart'):
+                verify_tenant(name,s,c)
                 check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
             if op=='restart' or active!=(op=='start'):
                 docker(op,c['Id'],timeout=70)
@@ -383,20 +433,31 @@ def operation(s,op,a):
         raise Problem('Unknown action')
 
 
+def validate_target(body,identifier):
+    check(isinstance(body,dict) and isinstance(body.get('args',{}),dict) and isinstance(body.get('op'),str))
+    server=body.get('server')
+    if body['op']=='health':
+        check(server is None and body.get('args',{}).get('worker')==identifier,'Check the paired worker ID.')
+    else:
+        check(isinstance(server,dict) and server.get('peer')==identifier,'Request belongs to a different node.')
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
+    timeout=15
+
     def do_POST(self):
+        self.close_connection=True
         try:
-            self.connection.settimeout(60)
-            check(self.path=='/' and 0<int(self.headers['Content-Length'])<=MAX)
-            body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            lengths=self.headers.get_all('Content-Length',[])
+            check(self.path=='/' and 'Transfer-Encoding' not in self.headers and
+                  len(lengths)==1 and re.fullmatch('[1-9][0-9]{0,7}',lengths[0]) and int(lengths[0])<=MAX)
             check(SLOTS.acquire(timeout=2),'Node busy, try again')
             try:
-                if hasattr(self.server,'identifier'):
-                    check(body.get('op')=='health' or (body.get('server') or {}).get('peer')==self.server.identifier,
-                          'Request belongs to a different node.')
+                body=json.loads(self.rfile.read(int(lengths[0])))
+                validate_target(body,getattr(self.server,'identifier',None))
                 result=operation(body.get('server'),body.get('op'),body.get('args') or {})
             finally:
                 SLOTS.release()
@@ -416,6 +477,23 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
     daemon_threads=True
+    capacity=threading.BoundedSemaphore(24)
+
+    def process_request(self,request,address):
+        if not self.capacity.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request,address)
+        except BaseException:
+            self.capacity.release()
+            raise
+
+    def process_request_thread(self,request,address):
+        try:
+            super().process_request_thread(request,address)
+        finally:
+            self.capacity.release()
 
 
 def guard():

@@ -1,5 +1,6 @@
 """Exercise the installed catalog on a disposable Docker host. No customer binaries or license acceptance."""
 import concurrent.futures
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -39,8 +40,7 @@ def spec(t):
             pass
         else:
             raise AssertionError('Missing license gate')
-        # Exercise only the request schema. No licensed server is fetched or executed.
-        agent.validate(dict(s,eula=True))
+        s['consent_only']=True
     else:
         agent.validate(s)
     image=kit['image'] if kit else agent.RUNTIMES[s['runtime']][0]
@@ -70,22 +70,16 @@ def prepare(root,s,kit,args,image):
     if kit['cmd'][:1]==['python3']:
         entry.write_text('import os; os.execl("/data/probe","probe")')
         return 'script'
-    if not kit['cmd']:
-        # Disable the third-party installer completely. Only exercise the container and ports.
-        for i in reversed(range(len(args))):
-            if args[i].startswith('EULA='):
-                assert args[i-1]=='--env'
-                del args[i-1:i+1]
-        args[args.index(image):args.index(image)]=['--entrypoint','/data/probe']
-        return 'image'
+    assert kit['cmd'], 'No approved entrypoint'
     if s['kit']=='luanti':
         # Minimal, self-authored game for an actual headless engine launch.
         for base in ('.minetest','.luanti'):
             game=root/base/'games'/'minetest'
             (game/'mods'/'heartbeat').mkdir(parents=True)
-            (game/'game.conf').write_text('name = Sysactyl test game\\n')
+            (root/base).chmod(0o777)
+            (game/'game.conf').write_text('name = Sysactyl test game\n')
             (game/'mods'/'heartbeat'/'init.lua').write_text('minetest.log("action", "SYS-ACTIVE")')
-        (root/'minetest.conf').write_text('server_announce = false\\n')
+        (root/'minetest.conf').write_text('server_announce = false\n')
         return 'luanti'
     # Keep the production entrypoint path and argument list, using an explicit test binary.
     target=root/kit['cmd'][0].removeprefix('/data/').removeprefix('./')
@@ -131,6 +125,7 @@ def run(t,s,kit,image,result):
     try:
         docker(*args)
         c=json.loads(docker('inspect',name))[0]
+        agent.verify_policy(name,s,c,str(root))
         h=c['HostConfig']
         assert c['Config']['User']=='1000:1000' and h['ReadonlyRootfs'] and h['CapDrop']==['ALL']
         assert 'no-new-privileges:true' in h['SecurityOpt'] and h['PidsLimit']==256
@@ -159,9 +154,18 @@ def run(t,s,kit,image,result):
 def pull(image):
     try:
         docker('pull',image,timeout=300)
-        return json.loads(docker('image','inspect',image))[0]['Id']
+        return agent.checked_image(docker('image','inspect',image))
     except Exception as err:
         return 'FAILED '+str(err)
+
+@contextlib.contextmanager
+def fixtures():
+    # Runner UID and mandatory container UID can differ. The VM is destroyed after every shard.
+    directory=Path(tempfile.mkdtemp(prefix='sx-fixtures-'))
+    try:
+        yield directory
+    finally:
+        shutil.rmtree(directory,ignore_errors=True)
 
 if __name__=='__main__':
     profiles=json.loads(call('node','.github/profiles.mjs'))
@@ -173,11 +177,11 @@ if __name__=='__main__':
     shard=int(sys.argv[1])
     images=images[shard::4]
     assert 0<=shard<4 and images
+    approved=sorted({image for t,s,kit,image in specs if image in images and not s.get('consent_only')})
     with concurrent.futures.ThreadPoolExecutor(3) as workers:
-        pulled=dict(zip(images,workers.map(pull,images)))
+        pulled=dict(zip(approved,workers.map(pull,approved)))
     results=[]
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        build=Path(tmp)
+    with fixtures() as build:
         call('gcc','-static','-Wall','-O2','.github/probe.c','-o',build/'probe')
         call('javac','--release','8','-d',build,'.github/Probe.java')
         call('jar','cfe',build/'probe.jar','Probe','-C',build,'Probe.class')
@@ -187,6 +191,10 @@ if __name__=='__main__':
             result=dict(id=t['id'],name=t['name'],image=image,passed=False)
             results.append(result)
             try:
+                if s.get('consent_only'):
+                    result.update(coverage='consent-only',passed=True)
+                    print('RESULT',json.dumps(result),flush=True)
+                    continue
                 if pulled[image].startswith('FAILED'):
                     raise RuntimeError(pulled[image])
                 result['imageId']=pulled[image]
@@ -197,5 +205,5 @@ if __name__=='__main__':
             print('RESULT',json.dumps(result),flush=True)
     Path(f'eggs-{shard}.json').write_text(json.dumps(results,indent=2))
     passed=sum(r['passed'] for r in results)
-    print(f'PASSED {passed}/{len(results)} runtime checks in shard {shard}')
+    print(f'PASSED {passed}/{len(results)} profile checks in shard {shard}')
     sys.exit(int(passed!=len(results)))

@@ -70,11 +70,23 @@ def put(fd, name, data, replace=False):
             pass
 
 
+def paper_source(url):
+    require(isinstance(url,str) and re.fullmatch(r'https://(?:fill|fill-data)\.papermc\.io/[^?#\s\\]+',url),
+            'Untrusted Paper source')
+    return url
+
+
+class PaperRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        return super().redirect_request(req,fp,code,msg,headers,paper_source(newurl))
+
+
 def paper(version):
     headers = {'User-Agent': 'Sysactyl/1.0-rc (https://github.com/justweby-dev/sysactyl)'}
     def fetch(url, limit):
-        require(re.fullmatch(r'https://(?:fill|fill-data)\.papermc\.io/[^?#]+', url), 'Untrusted Paper source')
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=50) as res:
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),PaperRedirect())
+        with opener.open(urllib.request.Request(paper_source(url),headers=headers),timeout=50) as res:
+            paper_source(res.geturl())
             data = res.read(limit + 1)
             require(len(data) <= limit, 'Paper download too large')
             return data

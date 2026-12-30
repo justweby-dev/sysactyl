@@ -41,7 +41,7 @@ export function send(socketPath,op,server,args,peer=server?.peer){
     options={host:conf.host,port:9443,ca:conf.ca,cert:conf.cert,key:conf.key,
       agent:false,minVersion:'TLSv1.3',rejectUnauthorized:true}
   }
-  const payload=JSON.stringify({op,server,args})
+  const payload=JSON.stringify({op,server,args:peer&&op==='health'?{worker:peer}:args})
   return new Promise((resolve,reject)=>{
     const r=(peer?https:http).request({...options,path:'/',method:'POST',headers:{
       'content-type':'application/json','content-length':Buffer.byteLength(payload)

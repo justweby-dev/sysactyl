@@ -61,6 +61,14 @@ async function checkCatalog(){
    assert.ok(await agreement.isVisible())
    assert.ok(await agreement.evaluate(input=>input.required&&!input.checked))
    await capture('Request')
+   const gated=await page.locator('[data-egg-selector] option[data-eula=yes]').evaluateAll(opts=>opts.map(o=>o.value))
+   assert.equal(gated.length,16)
+   for(const id of gated){
+      await page.locator('[data-egg-selector]').selectOption(id)
+      assert.ok(await agreement.isVisible())
+      assert.ok(await agreement.evaluate(input=>input.required&&!input.checked&&!input.checkValidity()))
+   }
+   console.log('Confirmed all 16 consent prompts block submission without approval')
    await filter.fill('FiveM')
    assert.equal(await options.count(),1)
    assert.match(await summary.textContent(),/Upload files.*TCP \+ UDP/)
