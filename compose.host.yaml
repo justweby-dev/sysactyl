@@ -1,9 +1,23 @@
 # Hardened mode. The panel sees only a read-only directory with a Unix socket.
 services:
   app:
+    mem_limit: 768m
+    pids_limit: 160
+    logging:
+      driver: local
+      options:
+        max-size: "8m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:3030/login',{headers:{Host:new URL(process.env.PUBLIC_URL).host}},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      timeout: 5s
+      interval: 30s
+      start_period: 15s
+      retries: 3
     environment:
       SYSACTYL_NATIVE: "1"
       SYSACTYL_HOST_GUARD: "1"
+      SYSACTYL_MFA_KEY: ${SYSACTYL_MFA_KEY:?Keep the original key in the private .env}
       SYSACTYL_CLOUD: ${SYSACTYL_CLOUD:-0}
       NATIVE_HOST: ${NATIVE_HOST:-${DOMAIN}}
       NATIVE_BIND: ${NATIVE_BIND:-0.0.0.0}

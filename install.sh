@@ -9,7 +9,7 @@ check=0
 cloud=0
 guided=0
 upgrade=0
-profile=private
+profile=host
 for arg in "$@"; do
   case "$arg" in
     --proxy) mode=proxy ;;
@@ -37,7 +37,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'
@@ -170,6 +170,10 @@ if ((fresh||upgrade)); then
   fi
 fi
 chmod 600 .env
+if [[ "$profile" == host ]] && ! grep -q '^SYSACTYL_MFA_KEY=' .env; then
+  printf '\nSYSACTYL_MFA_KEY=%s\n' "$(/usr/bin/python3 -EsB -c 'import secrets;print(secrets.token_hex(32))')" >> .env
+fi
+unset SYSACTYL_MFA_KEY
 docker compose config --quiet
 echo '  [04/05] Building selected services'
 if [[ "$profile" == host ]]; then
@@ -201,6 +205,10 @@ if command -v curl >/dev/null; then
       echo '  OK · Local login page responded.'
       if [[ "$profile" == host ]]; then
         /usr/bin/python3 -EsB native/isolation.py --status
+        systemctl enable --now sysactyl-backup.timer
+        systemctl start sysactyl-backup.service || fail 'Check journalctl -u sysactyl-backup. Initial database backup failed.'
+        echo '  OK · Checked database backup scheduled every six hours. Copy backups off this host.'
+        echo '  Enroll your authenticator under Account. Back up the private .env separately.'
         echo '  Review quotas and ports in Admin > Native daemon before opening registration.'
       elif grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
         docker compose exec -T daemon docker version --format '  OK · Native daemon connected to Docker {{.Server.Version}}'

@@ -4,6 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 [[ -f .env && ! -L .env ]] || { echo 'Run bash install.sh with your hostname first.' >&2; exit 1; }
 admin=()
 if (( EUID != 0 )); then admin=(sudo); fi
+unset SYSACTYL_MFA_KEY SYSACTYL_HOST_GUARD NATIVE_BIND NATIVE_HOST NATIVE_PORTS NATIVE_DISK_MB NATIVE_RAM_MB
 unset DOMAIN COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES SYSACTYL_CLOUD
 compose(){ "${admin[@]}" docker compose "$@"; }
 host=$("${admin[@]}" sed -n 's/^DOMAIN=//p' .env)
@@ -18,6 +19,11 @@ if [[ -z "$action" ]]; then
   read -r action </dev/tty
 fi
 backup(){
+  if ((protected)); then
+    "${admin[@]}" systemctl start sysactyl-backup.service
+    echo '  Database snapshot saved in /var/backups/sysactyl. Keep the original .env separately.'
+    return
+  fi
   umask 077
   mkdir -p "$HOME/sysactyl-backups"
   local archive
@@ -35,7 +41,12 @@ backup(){
 case "${action:-1}" in
   1|status)
     compose ps
-    if ((protected)); then "${admin[@]}" /usr/bin/python3 -EsB native/isolation.py --status; fi
+    if ((protected)); then
+      "${admin[@]}" /usr/bin/python3 -EsB native/isolation.py --status
+      "${admin[@]}" systemctl is-active sysactyl-backup.timer
+      "${admin[@]}" systemctl show sysactyl-backup.service -p Result
+      "${admin[@]}" ls -lt /var/backups/sysactyl | head -4 || true
+    fi
     echo '  DNS records'
     getent ahosts "$host" | head -n 3 || echo '  Check your DNS.'
     if command -v curl >/dev/null; then

@@ -285,7 +285,7 @@ def operation(s,op,a):
         check(c, 'Managed container missing. Check the node.')
         check(c['Config']['Labels'][TAG+'.spec']==json.dumps(s,sort_keys=True), 'Container configuration mismatch')
         active=c['State']['Running']
-        if PROTECTED and op not in ('stop','kill','sftpClose','logs'):
+        if PROTECTED and op not in ('stop','kill','sftpClose','logs','suspend'):
             host.firewall()
             host.setup(s)
         if op=='suspend':

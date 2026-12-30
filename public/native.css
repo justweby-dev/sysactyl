@@ -13,3 +13,4 @@
 body main>.sx-subtabs{display:flex;flex-wrap:wrap;overflow:visible}
 body main>.sx-subtabs a{padding:10px 12px}
 @media(max-width:700px){.native-tools .actions{gap:6px}.native-tools button{padding:10px}.native-tools section{padding:14px}.native-tools [data-output]{padding:12px;font-size:13px}.native-tools input{font-size:16px}}
+[data-setup-key] { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; line-height: 1.5; font-size: 1rem; }

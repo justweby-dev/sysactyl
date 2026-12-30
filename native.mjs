@@ -52,6 +52,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    CREATE TABLE IF NOT EXISTS native_templates(id INTEGER PRIMARY KEY AUTOINCREMENT, nest TEXT, name TEXT, runtime TEXT,
       entry TEXT, inside INTEGER, cpu INTEGER, version TEXT, restart INTEGER, enabled INTEGER);
    CREATE TABLE IF NOT EXISTS native_tokens(sid INTEGER PRIMARY KEY REFERENCES servers, uid INTEGER, hash TEXT, expires INTEGER);`)
+ if(!all('PRAGMA table_info(native_jobs)').some(col=>col.name==='close_ssh'))db.exec('ALTER TABLE native_jobs ADD COLUMN close_ssh INTEGER NOT NULL DEFAULT 0')
  const settings=()=>get('SELECT * FROM native_settings WHERE id=1')
  const templates=()=>all('SELECT * FROM native_templates ORDER BY id')
  const job=id=>get('SELECT * FROM native_jobs WHERE sid=?',id)
@@ -111,6 +112,20 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    check(!j.spec&&['Review','Waiting'].includes(j.phase),'Deployment already started. Ask the owner to remove it.')
    setPhase(id,'Cancelled')
  }
+ function revoke(uid){
+   run('DELETE FROM native_tokens WHERE uid=?',uid)
+   if(enabled)run(`UPDATE native_jobs SET close_ssh=1 WHERE phase='Ready'
+      AND sid IN (SELECT id FROM servers WHERE uid=?)`,uid)
+ }
+ function suspendAccount(uid){
+   if(!enabled)return
+   run(`UPDATE native_jobs SET phase='Suspending',updated=0, error='' WHERE phase='Ready'
+      AND sid IN (SELECT id FROM servers WHERE uid=?)`,uid)
+ }
+ function resumeAccount(uid){
+   run(`UPDATE native_jobs SET phase='Ready',updated=?,error='' WHERE phase='Suspended'
+      AND sid IN (SELECT id FROM servers WHERE uid=?)`,Date.now(),uid)
+ }
  let removal=()=>{}
  function admin(p,user){
    permitted(user.role==='Owner'&&enabled)
@@ -152,7 +167,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      check(j.phase==='Failed','Only failed deployments can be retried.')
      setPhase(id,'Waiting')
    }else{
-     check(p.op==='remove'&&j.spec&&['Ready','Failed','Removal failed'].includes(j.phase),'Wait for the current task.')
+     check(p.op==='remove'&&j.spec&&['Ready','Suspended','Failed','Removal failed'].includes(j.phase),'Wait for the current task.')
      check(p.confirm===`DELETE ${id}`,'Enter the exact deletion confirmation.')
      run('DELETE FROM native_tokens WHERE sid=?',id)
      setPhase(id,'Removing')
@@ -172,6 +187,8 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    if(j.spec){setPhase(id,'Deploying');return JSON.parse(j.spec)}
    const used=NodeKit.usage(node,machines(nodes))
    check(NodeKit.fits(node,used.ram+s.ram*1024,used.disk+s.disk*1024),'Waiting for RAM or storage capacity')
+   if(guarded)check(used.ram+s.ram*1024<=Math.min(+node.v[6],Number(process.env.NATIVE_RAM_MB||2048))&&
+     used.disk+s.disk*1024<=Math.min(+node.v[7],Number(process.env.NATIVE_DISK_MB||8192)),'Protected node capacity exceeded. Overcommit is disabled.')
    const port=node.ports.find(a=>!a.server&&!a.ip.includes(':')&&a.port>=1024&&![2022,2375,2376,3030,8080].includes(a.port)
      &&!node.ports.some(b=>b.server&&b.port===a.port&&(a.ip==='0.0.0.0'||b.ip==='0.0.0.0')))
    check(port,'Waiting for a free IPv4 port in Nodes')
@@ -188,6 +205,24 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    if(!enabled||busy)return
    busy=true
    try{
+     const pending=get(`SELECT * FROM native_jobs WHERE
+       (phase='Suspending' OR (phase='Ready' AND close_ssh=1)) AND updated<? ORDER BY phase DESC,updated LIMIT 1`,Date.now()-1000)
+     if(pending){
+       const stopping=pending.phase==='Suspending'
+       try{
+         await rpc(stopping?'suspend':'sftpClose',JSON.parse(pending.spec))
+         tx(()=>{
+           run('UPDATE native_jobs SET close_ssh=0 WHERE sid=?',pending.sid)
+           if(stopping&&job(pending.sid).phase==='Suspending'){
+             const s=findServer(pending.sid)
+             setPhase(s.id,byId(s.uid)?.active?'Ready':'Suspended')
+           }
+         })
+       }catch{
+         run("UPDATE native_jobs SET updated=?,error='Shutdown pending. Check the daemon.' WHERE sid=? AND phase=?",Date.now()+10000,pending.sid,pending.phase)
+       }
+       return
+     }
      const j=get(`SELECT * FROM native_jobs WHERE phase='Removing' OR
       (phase='Waiting' AND ?=0 AND (error='' OR updated<?)) ORDER BY phase='Removing' DESC,sid LIMIT 1`,settings().paused,Date.now()-20000)
      if(!j)return
@@ -208,7 +243,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
            setPhase(id,'Retired')
          }else{
            run("UPDATE servers SET state='Ready',ref=? WHERE id=?",'native-'+spec.key,id)
-           setPhase(id,'Ready')
+           setPhase(id,byId(findServer(id).uid)?.active?'Ready':'Suspending')
          }
          audit(findServer(id).uid,'Daemon · server #'+id+(removing?' removed':' provisioned'))
        })
@@ -220,6 +255,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
  function start(onRemove){
    removal=onRemove
    if(!enabled)return
+   for(const {uid} of all('SELECT id AS uid FROM users WHERE active=0'))suspendAccount(uid)
    run("UPDATE native_jobs SET phase='Waiting',error='' WHERE phase='Deploying'")
    setInterval(()=>tick().catch(e=>console.error('Deployment queue',e.name)),1000).unref()
  }
@@ -237,7 +273,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
  const allowed=new Set(['logs','stop','start','restart','kill','command','read','list','delete','write','mkdir','rename','backups','backup','dropBackup','restore','sftp','sftpOpen','sftpClose','issue','revoke','metrics'])
  const reads=new Set(['logs','read','list','backups','sftp','metrics'])
  const apiOps=new Set(['metrics','start','stop','restart'])
- let pending=0
+ let pending=0, transfers=0
  async function api(req,path,key,u,origin){
    const m=/^\/api\/native\/([1-9]\d*|node)\/([a-zA-Z]+)$/.exec(path)
    notFound(m)
@@ -264,7 +300,9 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    notFound(id?allowed.has(op):op==='health')
    limit('node:'+u.id,140,60000)
    if(!reads.has(op))limit('changes:'+u.id,35,60000)
-   check(pending<10,'Node busy, retry shortly.',429)
+   const transfer=op==='read'||op==='write'
+   check(pending<10&&(!transfer||transfers<2),'Node busy, retry shortly.',429)
+   if(transfer)transfers++
    pending++
    try{
      let size=0,chunks=[]
@@ -277,6 +315,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      try{args=JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{check(false,'Invalid JSON.')}
      check(args&&Object.getPrototypeOf(args)===Object.prototype)
      authorize()
+     if(id&&op==='sftpOpen')check(!job(id)?.close_ssh,'Wait for the previous session to close.')
      if(!id){
        const result=await rpc('health')
        check(!guarded||result.protected===true,'Protected node unavailable.',503)
@@ -298,8 +337,8 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    }catch(e){
      if(e.status)throw e
      check(false,e instanceof NodeFault?e.message:'Native daemon unavailable. Verify the node and try again.',503)
-   }finally{pending--}
+   }finally{pending--;if(transfer)transfers--}
  }
- return {enabled,guarded,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
+ return {enabled,guarded,revoke,suspendAccount,resumeAccount,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
 
 }

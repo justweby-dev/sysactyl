@@ -1,0 +1,12 @@
+[Unit]
+Description=Sysactyl verified panel database snapshot
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/sysactyl-host/backup.sh
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true

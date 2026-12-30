@@ -32,9 +32,10 @@ const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><st
 const badge=s=>`<em>${esc(s)}</em>`
 const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=6"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
-function signIn(c,create){
+const otpInput=(required=true)=>input('code','Authenticator code'+(required?'':' · if enabled'),'','text','inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"'+(required?' required':''))
+function signIn(c,create,mfa){
  const title=create?'Create account':'Sign in'
- return auth(title,`<p>${esc(c.brand)} · Hosting workspace</p><form method="post" action="/${create?'signup':'login'}">${nameField}${password('Password · 12 characters minimum','password',create?'new-password':'current-password')}<button class="primary">${title}</button></form>${create?link('/login','Back to login'):c.signup?link('/signup','Create account'):''}${Legal.links(false,true)}<div class="sx-policy-links"><a href="/guide">Setup &amp; user guide ↗</a></div>`)
+ return auth(title,`<p>${esc(c.brand)} · Hosting workspace</p><form method="post" action="/${create?'signup':'login'}">${nameField}${password('Password · 12 characters minimum','password',create?'new-password':'current-password')}${mfa&&!create?otpInput(false):''}<button class="primary">${title}</button></form>${create?link('/login','Back to login'):c.signup?link('/signup','Create account'):''}${Legal.links(false,true)}<div class="sx-policy-links"><a href="/guide">Setup &amp; user guide ↗</a></div>`)
 }
 const problem=msg=>auth('Request unavailable',`<p>${esc(msg)}</p>${link('/','Go home')}`)
 const hero=(title,sub,buttons,style='cloud')=>`<div class="hero ${style}"><small>SYSACTYL / ${style==='admin'?'ADMIN':style==='panel'?'SERVERS':'CLOUD'}</small><h1>${esc(title)}</h1><p>${esc(sub)}</p>${buttons}</div>`
@@ -97,8 +98,8 @@ function serverTools(tab,v,j,endpoint,own){
    (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
    `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. Replace metrics with start, stop or restart for power actions.</small>`))
  return shell(pair(box('Startup',row('Runtime',runtimeTypes[spec.runtime])+row('Entry file',spec.entry)+row('Container port',String(spec.inside))+
-   row('Restart policy',spec.restart?'Unless stopped':'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
-   link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+' GiB · monitored quota')+row('Address',endpoint))))
+   row('Restart policy',spec.restart?(spec.guarded?'Resume on boot · up to 5 failure retries':'Unless stopped'):'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
+   link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
 }
 
 function queueJob(v,j,enabled){
@@ -109,13 +110,13 @@ function queueJob(v,j,enabled){
     waiting?call('decline','Decline'):'',
     j.phase==='Failed'?call('retry','Retry deployment','','primary'):'',
     j.phase==='Ready'?link('/servers/'+v.id+'/console','Open console','primary'):'',
-    j.spec&&['Ready','Failed','Removal failed'].includes(j.phase)?`<details><summary>Remove permanently</summary><p>This deletes the container, files and snapshots. It cannot be undone.</p>${call('remove','Delete server',input('confirm','Type DELETE '+v.id),'alert')}</details>`:''
+    j.spec&&['Ready','Suspended','Failed','Removal failed'].includes(j.phase)?`<details><summary>Remove permanently</summary><p>This deletes the container, files and snapshots. It cannot be undone.</p>${call('remove','Delete server',input('confirm','Type DELETE '+v.id),'alert')}</details>`:''
  ]
  return row('Sysactyl daemon · '+j.phase,j.error||v.game)+ (enabled?up(...actions):empty('Enable the native daemon for controls.'))
 }
 
 
-function render({native,monitor,wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
+function render({factor,native,monitor,wings,live,earn,key,lawState,directory,bridge,origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash}){
  const [,p,id,part,metric]=path.split('/'),page=p||'home',active=Object.hasOwn(subpages,page)?subpages[page]:page
  const team=u.role!=='Customer',owner=u.role==='Owner',uid=u.id
  notFound(Object.hasOwn(menu,active))
@@ -340,7 +341,18 @@ function render({native,monitor,wings,live,earn,key,lawState,directory,bridge,or
  if(page==='store')return cab('Resource store',up(link('/cart',`View cart · ${cart.total} credits`,'primary'))+(c.store?`<div class="cards">${Object.entries(items).map(([sku,[name,desc]])=>box(name,empty(desc)+row(`${c[sku]} credits each`)+act('cart','Add to cart',num('qty','Cart quantity',cart.lines.find(x=>x.sku===sku)?.qty||1,1,20),{sku}))).join('')}</div>`:empty('Purchases paused.'))+empty('Credit purchases increase the resources available for server requests.'))
  if(page==='cart')return cab('Cart',pair(box('Items',many(cart.lines,x=>row(x.name,`${x.qty} × ${c[x.sku]} credits`,act('cart','Update',num('qty','Quantity',x.qty,0,20),{sku:x.sku},'')),'Your cart is empty.')+empty('Set quantity to zero to remove an item.')+link('/store','Continue shopping')),box('Order summary',row('Balance',u.credits+' credits')+row('Total',cart.total+' credits')+(cart.lines.length&&c.store?cart.total<=u.credits?act('purchase','Confirm purchase','',{version:cart.key}):link('/wallet','Get credits'):'') )))
  if(page==='orders')return cab('Orders',box('Recent purchases',many(all('SELECT * FROM orders WHERE uid=? ORDER BY id DESC LIMIT 100',uid),v=>row('#'+v.id+' · '+v.summary,date(v.ts),badge(v.total+' credits')))))
- if(page==='account')return cab('Account',pair(box(u.name,empty(u.role)+link('/appearance','Appearance')+act('logout','Sign out','',{},'')),box('Change password',act('password','Save password',password('Current password','current','current-password')+password('New password · 12 characters minimum')))))
+ if(page==='account'){
+    const currentPassword=password('Current password','current','current-password')
+    const second=!factor?.available?'':box('Two-step sign-in',
+     factor.enabled?row('Authenticator active','Each code can be used once.',badge('On'))+
+       (factor.required?empty('Owner and staff accounts require an authenticator.'):act('mfaDisable','Turn off',currentPassword+otpInput(),{},'')):
+       (factor.required?empty('Set up an authenticator to unlock the panel. Keep an encrypted backup of the setup key.'):empty('Add an authenticator app to protect your account.'))+
+       (factor.setup?empty('Add this key as a time-based account in your authenticator. Keep it private. Use the six-digit code within 10 minutes.')+
+       '<pre data-setup-key>'+esc(factor.setup)+'</pre>'+act('mfaConfirm','Verify and continue',otpInput()):
+       act('mfaStart','Set up authenticator',currentPassword)))
+    return cab('Account',second+pair(box(u.name,empty(u.role)+link('/appearance','Appearance')+act('logout','Sign out','',{},'')),
+      box('Change password',act('password','Save password',currentPassword+password('New password · 12 characters minimum')))))
+ }
 
 
  if(page==='support'||page==='inbox'){
@@ -384,7 +396,7 @@ function render({native,monitor,wings,live,earn,key,lawState,directory,bridge,or
    const mapping=native.enabled&&!c.panel?'':box('Pterodactyl account',empty('Use the numeric ID of a verified non-admin customer on the configured panel.')+
      act('wingsUser','Link account',num('remote','Pterodactyl user ID',remote?.remote||'',1)+toggle('verified','I verified this account belongs to the customer',false),{id})+
      (remote?act('wingsUser','Remove link','',{id,remove:'yes'},''):''))
-   const reset=uid===v.id?'':box('Reset password',empty('Resetting this password signs the user out on all devices.')+act('reset','Reset password',password('New password · 12 characters minimum')+password('Confirm your owner password','current','current-password'),{id},''))
+   const reset=uid===v.id?'':box('Reset password',empty('Resetting this password signs the user out on all devices.')+act('reset','Reset password',password('New password · 12 characters minimum')+password('Confirm your owner password','current','current-password')+(native.guarded?toggle('clearFactor','I verified the user’s identity. Reset their authenticator too.',false):''),{id},''))
    return cab(v.name,pair(c.cloud?box(v.credits+' credits',act('adjust','Apply adjustment',select('kind','Action',['Add','Set','Deduct'])+num('amount','Credits')+input('reason','Reason visible to the customer'),{id,before:v.credits})):'',box('Limits & access',act('manage','Save account',num('slots','Server slots',v.slots)+pair(num('ram','Memory (GB)',v.ram),num('disk','Disk (GB)',v.disk))+(uid===v.id?'':select('role','Role',roles.slice(0,2),v.role)+toggle('active','Allow access',v.active)),{id},'')))+(c.cloud?box('Transaction history',records(v.id)):'')+mapping+reset)
  }
  if(page==='transactions')return cab('Transactions',box('Recent credits and purchases',records()))

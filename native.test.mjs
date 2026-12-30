@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {totp} from './auth.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {spawn,execFileSync} from 'node:child_process'
@@ -8,6 +9,21 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
 import {setTimeout as sleep} from 'node:timers/promises'
+
+function decodeKey(raw){
+ const seq=[...raw].map(x=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x).toString(2).padStart(5,'0')).join('')
+ return Buffer.from(seq.match(/.{8}/g).map(v=>parseInt(v,2)))
+}
+async function enroll(client,password,offset=0){
+ await client.act({do:'mfaStart',current:password})
+ const setup=(await client.send('/account')).match(/<pre data-setup-key>([A-Z2-7]{32})<\/pre>/)?.[1]
+ if(!setup)throw Error('Enrollment key was not issued')
+ const raw=decodeKey(setup)
+ const code=totp(raw,Math.floor(Date.now()/30000)+offset)
+ await client.act({do:'mfaConfirm',code})
+ if((await client.send('/account')).includes(setup))throw Error('Enrollment key still visible')
+ return {raw,code}
+}
 
 const request={do:'request',mode:'native',template:1,name:'Test service',ram:1,disk:1}
 function client(port,origin=`http://127.0.0.1:${port}`){
@@ -117,6 +133,15 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await a.act(request)
  await until(async()=>/Open console/.test(await a.send('/servers/3')))
  assert.equal(calls.at(-1)[1].port,25565)
+ const apiKey=(await a.node('issue',{},200,3)).value
+ const manage={do:'manage',id:2,role:'Customer',slots:1,ram:2,disk:10}
+ await o.act(manage)
+ await until(async()=>calls.some(([op])=>op==='suspend'))
+ await a.node('start',{},403,3,apiKey)
+ await o.act({...manage,active:'on'})
+ await a.node('start',{},403,3,apiKey)
+ await a.login(secret,'first')
+ await a.node('logs',{},200,3)
 })
 
 // Only the official push job or an explicit operator request may launch real containers.
@@ -233,6 +258,21 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   const password=out.match(/Initial password: (\w+)/)?.[1]
   assert.ok(password)
   await owner.login(password)
+  await owner.send('/engine',null,303)
+  await owner.act(request,403)
+  await enroll(owner,password)
+  run('sudo','-n','systemctl','start','sysactyl-backup.service')
+  assert.equal(run('sudo','-n','systemctl','is-active','sysactyl-backup.timer').trim(),'active')
+  const recovered=run('sudo','-n','python3','-c',`
+import gzip,pathlib,sqlite3
+source=sorted(pathlib.Path('/var/backups/sysactyl').glob('panel-*.sqlite.gz'))[-1]
+db=sqlite3.connect(':memory:')
+db.deserialize(gzip.decompress(source.read_bytes()))
+assert db.execute('pragma integrity_check').fetchone()[0]=='ok'
+assert db.execute('select count(*) from auth_factors where session is null').fetchone()[0]==1
+assert db.execute('select count(*) from sessions').fetchone()[0]==0
+print('verified')`)
+  assert.equal(recovered.trim(),'verified')
   assert.equal((await owner.node('health',{},200,'node')).protected,true)
   await owner.act(request)
   await until(async()=>{
@@ -250,6 +290,18 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   assert.equal(inspect.HostConfig.Memory,1073741824)
   assert.equal(inspect.Mounts.find(m=>m.Destination==='/data').Type,'bind')
   assert.ok(inspect.Mounts.every(m=>!m.Destination.includes('docker.sock')))
+  const gateway=Object.values(inspect.NetworkSettings.Networks)[0].Gateway
+  const isolated=http.createServer((req,res)=>res.end('Host service'))
+  isolated.listen(0,gateway)
+  await once(isolated,'listening')
+  try{
+    const url='http://'+gateway+':'+isolated.address().port
+    assert.equal(await (await fetch(url)).text(),'Host service')
+    const result=run('docker','exec',container,'node','-e',
+      "fetch(process.argv[1],{signal:AbortSignal.timeout(1800)}).then(()=>console.log('reached')).catch(()=>console.log('blocked'))",url)
+    assert.equal(result.trim(),'blocked')
+  }finally{isolated.close()}
+  await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+inspect.NetworkSettings.Ports['3000/tcp'][0].HostPort)).text()).includes('Server online')}catch{return false}})
   const bounds=run('docker','exec',container,'node','-e',`
     const fs=require('node:fs'),block=Buffer.alloc(4*1024*1024,42)
     const file=fs.openSync('/data/quota.probe','wx')
@@ -280,4 +332,30 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
     await owner.send('/store',null,status)
     assert.ok((await owner.node('health',{},200,'node')).version)
   }
+})
+
+test('Two-step sign-in · enrollment, session revocation, replay prevention and encrypted database', {timeout:35000},async t=>{
+ const port=20000+Math.floor(Math.random()*3000),dir=mkdtempSync(join(tmpdir(),'sx-factor-'))
+ const origin='https://panel.example.com'
+ const env={...process.env,DATA_DIR:dir,PORT:port,PUBLIC_URL:origin,SYSACTYL_MFA_KEY:randomBytes(32).toString('hex')}
+ const child=spawn(process.execPath,['server.mjs'],{env})
+ t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}rmSync(dir,{recursive:true,force:true})})
+ let log=''
+ for await(const part of child.stdout){log+=part;if(log.includes('Sysactyl ready'))break}
+ const a=client(port,origin),b=client(port,origin),c=client(port,origin)
+ const password=log.match(/password: (\w+)/)[1]
+ await a.login(password)
+ await b.login(password)
+ await until(()=>Date.now()%30000<28000)
+ const {raw,code}=await enroll(a,password,-1)
+ assert.match(await b.send('/account'),/Sign in/)
+ const login={name:'owner',password}
+ await c.send('/login',login,401)
+ await c.send('/login',{...login,code},401)
+ await c.send('/login',{...login,code:totp(raw,Math.floor(Date.now()/30000))},303)
+ assert.match(await c.send('/account'),/Authenticator active/)
+ for(const suffix of ['','-wal']){
+    if(readFileSync(join(dir,'sysactyl.sqlite'+suffix)).includes(raw))throw Error('MFA key was stored without encryption')
+ }
+ assert.equal(totp(Buffer.from('12345678901234567890'),1),'287082')
 })

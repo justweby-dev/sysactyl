@@ -41,7 +41,7 @@ if [[ -e .env ]]; then
   exec bash ./manage.sh
 fi
 if (( $# == 0 )); then
-  printf '\n  Install Sysactyl on this VPS for private testing\n\n  1   Panel + native daemon (recommended)\n  2   Panel + native daemon + Cloud\n  3   Check hostname syntax and release files\n  0   Exit\n\n  Choose [1]  '
+  printf '\n  Install Sysactyl on a dedicated VPS\n  Uses a root service, ext4 disk images and a tenant firewall.\n\n  1   Panel + protected native daemon (recommended)\n  2   Panel + protected native daemon + Cloud\n  3   Check hostname syntax and release files\n  0   Exit\n\n  Choose [1]  '
   read -r pick </dev/tty || fail 'Pass your hostname after the command.'
   case "${pick:-1}" in
     1) ;;

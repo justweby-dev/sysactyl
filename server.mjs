@@ -1,3 +1,5 @@
+import {factors} from './auth.mjs'
+import {isIP} from 'node:net'
 import {createNative,cloudActions,cloudPages} from './native.mjs'
 import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
@@ -50,6 +52,9 @@ const get=(sql,...a)=>db.prepare(sql).get(...a)
 const run=(sql,...a)=>db.prepare(sql).run(...a)
 const all=(sql,...a)=>db.prepare(sql).all(...a)
 const nativeEnabled=process.env.SYSACTYL_NATIVE==='1'
+const protectedHost=process.env.SYSACTYL_HOST_GUARD==='1'
+if(protectedHost&&(!nativeEnabled||!tls))throw Error('The public host requires HTTPS and native hosting.')
+const auth=factors({db,get,run,check,required:protectedHost,config:process.env.SYSACTYL_MFA_KEY})
 const cloudEnabled=nativeEnabled?process.env.SYSACTYL_CLOUD==='1':process.env.SYSACTYL_CLOUD!=='0'
 const cfg=()=>({...defaults,...JSON.parse(get('SELECT settings FROM config WHERE id=1')?.settings||'{}'),cloud:cloudEnabled,native:nativeEnabled,...(cloudEnabled?{}:{starting:0,store:false})})
 const token=(n=32)=>randomBytes(n).toString('hex')
@@ -82,13 +87,18 @@ function initOwner(){
    const owner=get("SELECT id FROM users WHERE role='Owner'")
    if(owner){
      run('DELETE FROM sessions WHERE uid=?',owner.id)
+     run('DELETE FROM auth_factors WHERE uid=?',owner.id)
+     if(get("SELECT 1 FROM sqlite_master WHERE name='native_tokens'"))run('DELETE FROM native_tokens WHERE uid=?',owner.id)
      run('UPDATE users SET pass=? WHERE id=?',encoded,owner.id)
    }else create('owner','Owner',encoded,cfg())
  })
  console.log('Owner login: owner\nInitial password: '+pass+'\nChange it in Account after signing in.')
 }
 if(process.argv[2]==='reset-owner'){initOwner();process.exit(0)}
-if(!get('SELECT id FROM users LIMIT 1'))initOwner()
+if(!get('SELECT id FROM users LIMIT 1')){
+ if(protectedHost&&process.argv[2]!=='setup')throw Error('Run the interactive installer first. No owner account is configured.')
+ initOwner()
+}
 if(process.argv[2]==='setup')process.exit(0)
 class InputError extends Error{constructor(message,status=400){super(message);this.status=status}}
 function check(ok,msg='Invalid form values.',status=400){if(!ok)throw new InputError(msg,status)}
@@ -233,10 +243,27 @@ function action(u,p,c,key,encoded){
    run('INSERT OR REPLACE INTO preferences VALUES(?,?,?)',uid,settings.skin,settings.pattern)
    return done('/appearance','Appearance saved to your account.')
  }
+ if(['mfaStart','mfaConfirm','mfaDisable'].includes(a)){
+   if(a==='mfaStart'){
+     auth.begin(uid,key)
+     return done('/account','Enter the setup key in your authenticator and confirm within 10 minutes.')
+   }
+   if(a==='mfaConfirm')auth.confirm(uid,key,p.code)
+   else{
+     permitted(!auth.mandatory(u)&&auth.enabled(uid))
+     auth.verify(uid,p.code)
+     run('DELETE FROM auth_factors WHERE uid=?',uid)
+   }
+   run('DELETE FROM sessions WHERE uid=? AND key<>?',uid,key)
+   native.revoke(uid)
+   audit(a==='mfaConfirm'?'Enabled two-step sign-in':'Disabled two-step sign-in')
+   return done('/account','Sign-in settings updated. Other sessions and API keys were revoked.')
+ }
  if(a==='password'){
    check(encoded)
    run('UPDATE users SET pass=? WHERE id=?',encoded,uid)
    run('DELETE FROM sessions WHERE uid=? AND key<>?',uid,key)
+   native.revoke(uid)
    audit('Changed own password')
    return done('/account','Password updated. Other sessions signed out.')
  }
@@ -384,7 +411,9 @@ function action(u,p,c,key,encoded){
    permitted(target.id!==u.id&&target.role!=='Owner'&&!!encoded)
    run('UPDATE users SET pass=? WHERE id=?',encoded,target.id)
    run('DELETE FROM sessions WHERE uid=?',target.id)
-   audit('Reset password for '+target.name)
+   native.revoke(target.id)
+   if(p.clearFactor==='on')run('DELETE FROM auth_factors WHERE uid=?',target.id)
+   audit('Reset password for '+target.name+(p.clearFactor==='on'?' and cleared authenticator':''))
    return done('/user/'+target.id,'Password reset. All sessions for this account were closed.')
  }
  if(a==='adjust'){
@@ -403,7 +432,12 @@ function action(u,p,c,key,encoded){
    check(ram>=target.ram-free.ram&&disk>=target.disk-free.disk&&slots>=target.slots-free.slots,'Resources are already reserved.')
    let role=target.id===uid?'Owner':choice(p.role,roles.slice(0,2)),active=target.id===uid?1:+(p.active==='on')
    run('UPDATE users SET role=?, active=?, ram=?, disk=?, slots=? WHERE id=?',role,active,ram,disk,slots,target.id)
-   if(!active||role!==target.role)run('DELETE FROM sessions WHERE uid=?',target.id)
+   if(!active||role!==target.role){
+     run('DELETE FROM sessions WHERE uid=?',target.id)
+     native.revoke(target.id)
+   }
+   if(!active)native.suspendAccount(target.id)
+   else if(!target.active)native.resumeAccount(target.id)
    if(role==='Customer'||!active)run('UPDATE tickets SET assignee=NULL WHERE assignee=?',target.id)
    audit(`Updated ${target.name} · ${role} · ${active?'active':'suspended'} · ${ram} GB memory · ${disk} GB storage · ${slots} slots`)
    return done('/user/'+target.id,'Account updated.')
@@ -448,6 +482,12 @@ function action(u,p,c,key,encoded){
 const cname=tls?'__Host-sysactyl':'sysactyl'
 const cookie=(value,age)=>`${cname}=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${tls?'; Secure':''}`
 const attempts=new Map()
+function address(req){
+ const raw=process.env.SYSACTYL_TRUST_PROXY==='1'
+   ? String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim()
+   : req.socket.remoteAddress
+ return isIP(raw)?raw:'direct'
+}
 setInterval(()=>{
  const now=Date.now()
  run('DELETE FROM sessions WHERE expires<?',now)
@@ -455,7 +495,10 @@ setInterval(()=>{
 },60000).unref()
 function limit(k,max,ms){
  let v=attempts.get(k)
- if(!v||v.end<Date.now())attempts.set(k,v={n:0,end:Date.now()+ms})
+ if(!v||v.end<Date.now()){
+   check(v||attempts.size<30000,'Busy. Retry shortly.',429)
+   attempts.set(k,v={n:0,end:Date.now()+ms})
+ }
  check(++v.n<=max,'Too many attempts. Try again in a few minutes.',429)
 }
 let running=0
@@ -529,15 +572,23 @@ async function metrics(path,url,key,u){
   return data
 }
 
-const service=http.createServer(async(req,res)=>{
+const service=http.createServer({maxHeaderSize:16384,headersTimeout:10000,requestTimeout:30000},async(req,res)=>{
  const redirect=where=>{res.writeHead(303,{Location:where});res.end()}
  res.setHeader('Content-Type','text/html; charset=utf-8')
  res.setHeader('Cache-Control','no-store')
  res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('X-Frame-Options','DENY')
+ res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()')
+ res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+ res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+ if(tls)res.setHeader('Strict-Transport-Security','max-age=31536000')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; font-src 'self' data:; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
  try{
    check(req.headers.host===base.host,'Unexpected hostname.',400)
+   if(protectedHost)limit('source:'+address(req),900,60000)
+   check(!req.headers['content-encoding']&&Number(req.headers['content-length']||0)<=24*1024**2,'Unsupported or oversized request.',413)
+   check(req.url.length<=4096,'Address too long.',414)
    const url=new URL(req.url,base),path=url.pathname
    if(path==='/')res.setHeader('Vary','User-Agent')
    if((path==='/install.sh'||path==='/'&&/^curl\//i.test(req.headers['user-agent']||''))&&['HEAD','GET'].includes(req.method)){
@@ -553,6 +604,11 @@ const service=http.createServer(async(req,res)=>{
    const sessionCookie=(req.headers.cookie||'').split(/;\s*/).find(v=>v.startsWith(cname+'='))
    const key=digest(sessionCookie?.slice(cname.length+1)||''),session=fromSession(key)
    const u=session?byId(session.uid):null,c=cfg()
+   const enroll=u?.active&&auth.needs(u)
+   if(enroll&&path!=='/action'&&path!=='/account'){
+     if(req.method==='GET'&&!path.startsWith('/api/'))return redirect('/account')
+     permitted(false)
+   }
 
 
    if(path.startsWith('/api/native/')){
@@ -604,8 +660,10 @@ const service=http.createServer(async(req,res)=>{
    if(req.method==='POST'){
      permitted(req.headers.origin===base.origin&&/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type']||''))
      const p=await body(req)
+     if(enroll)permitted(['mfaStart','mfaConfirm','logout','password'].includes(p.do))
      if(!cloudEnabled)notFound(!cloudActions.includes(p.do)&&!(p.do==='config'&&p.group==='prices'))
      if(path==='/login'||path==='/signup'){
+       limit('auth-source:'+address(req),35,300000)
        const name=userName(p.name)
        limit('global',100,60000)
        limit('auth:'+name.toLowerCase(),10,300000)
@@ -613,6 +671,7 @@ const service=http.createServer(async(req,res)=>{
        if(path==='/signup'){
          permitted(c.signup)
          limit('signup',25,3600000)
+         if(protectedHost)limit('signup-source:'+address(req),4,3600000)
          const pass=await secret(p.password)
          permitted(cfg().signup)
          id=tx(()=>create(name,'Customer',pass,cfg()))
@@ -620,11 +679,13 @@ const service=http.createServer(async(req,res)=>{
          const account=get('SELECT * FROM users WHERE name=?',name)
          await secret(p.password,account?.pass||dummy)
          check(account?.active&&byId(account.id)?.pass===account.pass&&byId(account.id)?.active,'Sign-in unavailable.',401)
+         auth.verify(account.id,p.code)
          id=account.id
        }
        const sid=token()
        run('DELETE FROM sessions WHERE key=?',key)
        run('INSERT INTO sessions(key,uid,expires) VALUES(?,?,?)',digest(sid),id,Date.now()+43200000)
+       run('DELETE FROM sessions WHERE uid=? AND key IN (SELECT key FROM sessions WHERE uid=? ORDER BY expires DESC, rowid DESC LIMIT -1 OFFSET 8)',id,id)
        res.setHeader('Set-Cookie',cookie(sid,43200))
        attempts.delete('auth:'+name.toLowerCase())
        return redirect('/')
@@ -653,6 +714,10 @@ const service=http.createServer(async(req,res)=>{
 
      if(p.do==='player'&&p.op==='send')return redirect(await dispatchPlayer(u,p,key))
      let encoded
+     if(['mfaStart','mfaConfirm','mfaDisable'].includes(p.do)){
+       limit('factor:'+u.id,10,300000)
+       if(p.do!=='mfaConfirm')await secret(p.current,u.pass)
+     }
      if(p.do==='password'||p.do==='create'||p.do==='reset'){
        if(p.do==='reset')permitted(u.role==='Owner')
        if(p.do==='password'||p.do==='reset'){limit('pass:'+u.id,10,300000);await secret(p.current,u.pass)}
@@ -661,7 +726,7 @@ const service=http.createServer(async(req,res)=>{
      }
      return redirect(tx(()=>{
        const fresh=byId(u.id)
-       permitted(fromSession(key)&&fresh?.active&&fresh.pass===u.pass)
+       permitted(fromSession(key)?.uid===u.id&&fresh?.active&&fresh.pass===u.pass&&fresh.role===u.role)
        return action(fresh,p,cfg(),key,encoded)
      }))
    }
@@ -677,10 +742,10 @@ const service=http.createServer(async(req,res)=>{
      const laws=lawState()
      return res.end(publicLegal(laws,laws.profile||Legal.base(c.brand,base.origin),k))
    }
-   if(!u?.active)return res.end(signIn(c,path==='/signup'&&c.signup))
+   if(!u?.active)return res.end(signIn(c,path==='/signup'&&c.signup,auth.available))
    if(['/login','/signup'].includes(path))return redirect('/')
    if(!cloudEnabled&&path==='/')return redirect('/servers')
-   const html=render({native,monitor,wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
+   const html=render({factor:path==='/account'?auth.state(u,key):null,native,monitor,wings,live,earn,key,lawState,directory,bridge,origin:base.origin,fleet,machines,u,c,path,url,all,get,capacity,cartFor,notFound,permitted,flash:session.flash})
    if(session.flash)run('UPDATE sessions SET flash=NULL WHERE key=?',key)
    res.end(html)
  }catch(err){
@@ -691,6 +756,8 @@ const service=http.createServer(async(req,res)=>{
  }
 })
 monitor.attach(service)
-service.requestTimeout=15000
+service.maxRequestsPerSocket=150
+service.maxConnections=512
+service.setTimeout(120000)
 service.listen(port,process.env.SYSACTYL_CONTAINER==='1'?'0.0.0.0':'127.0.0.1',()=>console.log('Sysactyl ready at '+base.origin))
 
