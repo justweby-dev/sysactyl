@@ -8,11 +8,13 @@
 
 > **0.7 release candidate** · Host directly on one VPS with Sysactyl Panel and its own Docker daemon. Cloud is optional. Pterodactyl and Wings are only needed for legacy connections.
 >
-> **Private testing only during validation.** The optional protected host service runs as root, reserves fixed-size data and snapshot filesystems and installs a dedicated nftables table. Existing installations retain their previous storage behavior. Use a dedicated Linux host with trusted operators, restricted network access and off-host backups. Read the [operating limits](GUIDE.md#19--deploy-on-a-standalone-vps) before deploying.
+> **Protected hosting is the fresh-install default.** Each tenant receives hard storage limits, a separate snapshot filesystem and restricted networking. Owners and staff enroll an authenticator. The privileged service runs on a dedicated host. Public registration starts closed. Review the [security and launch checklist](SECURITY.md) before approving untrusted workloads.
+>
+> Existing 0.6 native installations keep their named volumes. [Plan a migration](SECURITY.md#updates-and-migration) to gain hard quotas. This release has not had an independent security audit.
 
 ## Install on your VPS
 
-Point a hostname you control at the VPS. Open SSH, switch to your own home directory and run the command in **Bash**. Review the [bootstrap](get.sh) and [installer](install.sh) before running code with elevated privileges.
+Use a dedicated systemd VPS with cgroup v2, loop devices, rootful Docker, Python 3.10+, nftables and ext4 support. Plan two GiB of initial physical capacity per GiB sold, plus host and backup space. Point a hostname you control at the VPS. Open SSH, switch to your own home directory and run the command in **Bash**. Review the [bootstrap](get.sh) and [installer](install.sh) before running code with elevated privileges.
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh)
@@ -27,7 +29,7 @@ Choose a mode and enter your hostname, such as `cloud.example.com`.
 | **3 · Check** | You want to inspect the release first | Validates the hostname, files and local configuration |
 | **0 · Exit** | You want to stop | Leaves the checkout in place |
 
-The bootstrap downloads the public repository into `sysactyl/`. It offers Git and Docker packages on apt-based systems. A fresh Debian or Ubuntu host can also opt in to Docker's official apt repository when Compose is missing. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. DNS and firewall settings stay under your control.
+The bootstrap downloads the public repository into `sysactyl/`. It offers Git and Docker packages on apt-based systems. A fresh Debian or Ubuntu host can also opt in to Docker's official apt repository when Compose is missing. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. The installer adds a dedicated tenant firewall table. You control the provider firewall and DNS.
 
 Guided setup offers DNS creation for a missing Cloudflare record, checks the web ports and configures Caddy for HTTPS on a fresh host. Allow the required ports at the provider. When you see **Public installer verified**, you can share the shorter command printed in the terminal. Open that same address in a browser to sign in. For a first deployment open **Servers → Request server**.
 
@@ -37,7 +39,7 @@ Guided setup offers DNS creation for a missing Cloudflare record, checks the web
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com --proxy
 ```
 
-Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Public sign-up starts disabled. Open `/guide` for the searchable 20-chapter manual.
+Save the generated password privately. Open your HTTPS address, sign in as `owner` and change it under **Account**. Set up the authenticator, then run `cd sysactyl && bash manage.sh verify` from the original directory. Start with manual approval. Open `/guide` for the searchable 20-chapter manual.
 
 <details>
 <summary>Inspect a checkout and run a dry check</summary>
@@ -101,9 +103,9 @@ Configure providers through the private `.env` file. [Environment reference](.en
 
 Open **Admin → Panel health** after signing in as the owner. The first network rate appears after two readings. Open a server's **Performance** tab for container measurements. Each graph has its own detail page, an interval selector, keyboard inspection and a CSV download. History is kept in memory for up to one hour. [Connect a game server](GUIDE.md#17--monitor-live-resources).
 
-## Upgrade from 0.5
+## Upgrade from 0.5 or 0.6
 
-Run `bash manage.sh update` and then `bash manage.sh native` in the checkout to opt in to the daemon. Your old links and Cloud preference stay in place. [See the upgrade instructions](GUIDE.md#20--choose-cloud-and-upgrade-safely). Use `bash manage.sh cloud-on` or `bash manage.sh cloud-off` to switch the customer dashboard.
+Take an off-host backup first. Run `bash manage.sh update` in the original checkout. For 0.5 without native workloads, `bash manage.sh native` can enable the protected daemon. A 0.6 native node needs a [separate migration](SECURITY.md#updates-and-migration). Your old links and Cloud preference stay in place. [See the upgrade instructions](GUIDE.md#20--choose-cloud-and-upgrade-safely). Use `bash manage.sh cloud-on` or `bash manage.sh cloud-off` to switch the customer dashboard.
 
 ## Operate an installation
 
@@ -117,7 +119,8 @@ bash manage.sh
 | Command | Result |
 | --- | --- |
 | `bash manage.sh status` | Shows services, DNS and HTTP checks |
-| `bash manage.sh backup` | Briefly pauses the app and checks a private database archive |
+| `bash manage.sh verify` | Checks the protected node, staff MFA, database, backup freshness and public HTTPS |
+| `bash manage.sh backup` | Creates a checked database snapshot. Legacy mode pauses the app for an archive |
 | `bash manage.sh update` | Fetches changes, asks before installing, backs up and fast-forwards main |
 | `bash manage.sh restart` | Restarts existing containers |
 | `bash manage.sh logs` | Shows recent service logs |

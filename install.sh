@@ -10,11 +10,12 @@ cloud=0
 guided=0
 upgrade=0
 profile=host
+require_host=0
 for arg in "$@"; do
   case "$arg" in
     --proxy) mode=proxy ;;
     --private) profile=private ;;
-    --public) profile=host ;;
+    --public) profile=host; require_host=1 ;;
     --check) check=1 ;;
     --cloud) cloud=1 ;;
     --guided) guided=1 ;;
@@ -24,6 +25,7 @@ for arg in "$@"; do
     *) [[ -z "$domain" ]] || fail 'Give a single hostname.'; domain="$arg" ;;
   esac
 done
+if ((require_host)) && [[ "$profile" == private ]]; then fail 'Choose only one storage profile.'; fi
 if (( EUID != 0 && check == 0 )) && [[ -e .env && ! -r .env ]]; then
   exec sudo bash ./install.sh "$@"
 fi
@@ -37,7 +39,7 @@ if [[ -z "$domain" ]]; then
 fi
 domain="${domain,,}"
 [[ ${#domain} -le 253 && "$domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Use only a public DNS hostname. Omit https://, port and path.'
-for f in export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
+for f in native/verify.sh export.mjs native/backup.sh native/sysactyl-backup.timer native/sysactyl-backup.service compose.host.yaml native/host.sh native/sysactyl-host.service native/isolation.py Dockerfile native/Dockerfile native/disk.py native/sftp.py native/agent.py native/dns.py auth.mjs native.mjs public/native.js public/native.css compose.native.yaml compose.yaml Caddyfile get.sh manage.sh server.mjs features.mjs public/features.css public/roster.js public/motion.js public/graphs.js public/workspace.css monitor.mjs workspace.mjs public/icon.png public/integrations.css GUIDE.md shared.mjs icons.mjs nodekit.mjs views.mjs package.json public/app.css public/assets.css public/nodes.css provisioning.mjs rewards.mjs telemetry.mjs paper/SysactylLive.jar; do
   [[ -f "$f" ]] || fail "Missing $f. Run from a complete release."
 done
 [[ ! -L .env ]] || fail 'Refusing a symlinked .env.'
@@ -54,7 +56,8 @@ if (( EUID != 0 )); then
   if ((guided)); then args+=(--guided); fi
   if ((cloud)); then args+=(--cloud); fi
   if ((upgrade)); then args+=(--enable-native); fi
-  if [[ "$profile" == private ]]; then args+=(--private); else args+=(--public); fi
+  if [[ "$profile" == private ]]; then args+=(--private); fi
+  if ((require_host)); then args+=(--public); fi
   exec sudo bash ./install.sh "${args[@]}"
 fi
 if ((guided)) && [[ ! -f .env ]]; then
@@ -135,7 +138,13 @@ if [[ ! -e .env ]]; then
   fi
 fi
 if ((!fresh && !upgrade)); then
-  if grep -qx 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then profile=host; else profile=private; fi
+  if grep -Fxq 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then
+    profile=host
+  elif ((require_host)); then
+    fail 'Existing storage is not protected. Follow SECURITY.md for migration. No downgrade or automatic conversion.'
+  else
+    profile=private
+  fi
 fi
 if [[ "$profile" == host ]]; then
   # shellcheck source=native/host.sh
@@ -209,6 +218,7 @@ if command -v curl >/dev/null; then
         systemctl start sysactyl-backup.service || fail 'Check journalctl -u sysactyl-backup. Initial database backup failed.'
         echo '  OK · Checked database backup scheduled every six hours. Copy backups off this host.'
         echo '  Enroll your authenticator under Account. Back up the private .env separately.'
+        echo '  After enrollment run bash manage.sh verify in the installation folder.'
         echo '  Review quotas and ports in Admin > Native daemon before opening registration.'
       elif grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
         docker compose exec -T daemon docker version --format '  OK · Native daemon connected to Docker {{.Server.Version}}'

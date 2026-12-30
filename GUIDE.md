@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 0.6 alpha hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 0.7 release candidate hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -10,7 +10,7 @@ Open Command Prompt or PowerShell on Windows. Use the SSH username and IP issued
 ssh youruser@your-vps-ip
 ```
 
-Run the remaining Linux commands inside the VPS session. Use a Linux account with sudo and Git. A fresh Ubuntu VPS with Docker Engine and Docker Compose v2 is the simplest path. If Git is missing on Ubuntu, install it first.
+Use a dedicated VPS with systemd, cgroup v2, rootful Docker, loop devices, Python 3.10+, nftables and ext4 tools. Start with Ubuntu 24.04 and enough space for the operating system, backups and twice the sum of sold disk plans. Chapter 19 explains the limits. Run the remaining Linux commands inside the VPS session. Use a Linux account with sudo and Git. A fresh Ubuntu VPS with Docker Engine and Docker Compose v2 is the simplest path. If Git is missing on Ubuntu, install it first.
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git curl
@@ -79,7 +79,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 05 · Verify and sign in
 
-Keep the first setup output private. Save the generated password. Visit the exact HTTPS hostname, sign in as owner and change the password under Account. Public sign-up starts disabled. Check the login page and the public installer route before sharing the hostname.
+Keep the first setup output private. Save the generated password. Visit the exact HTTPS hostname, sign in as owner and change the password under Account. Protected installations require owner and staff enrollment under Account. Add the private setup key to your authenticator as a time-based account and confirm its six-digit code. Save an encrypted backup of .env. Run bash manage.sh verify in the installation folder. Public sign-up starts disabled. Check the login page and the public installer route before sharing the hostname.
 
 ```sh
 sudo docker compose ps
@@ -165,7 +165,9 @@ Appearance lets each account select Ember, Iris, Lagoon, Sky, Sakura or Frost an
 
 ## 12 · Backup, update and recovery
 
-Run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
+Protected hosts make a checked database backup every six hours. Run bash manage.sh backup for an additional snapshot. The latest twelve are stored in /var/backups/sysactyl. Copy them off-host and separately protect the original .env and game files. Each gzip archive contains a SQLite database with sessions and native API keys removed. Read SECURITY.md in the repository for recovery.
+
+The following tar commands are for legacy archives only. On a legacy install run bash manage.sh backup in the installation folder to create a private archive under ~/sysactyl-backups. The backup command briefly pauses the service and checks for the database in the archive. Run bash manage.sh update for a backed-up fast-forward update. On earlier versions, or for a manual archive, run this backup sequence while the application is stopped. It copies the entire SQLite directory from the named volume. Store this archive and a separate protected copy of .env off the VPS. Never publish either file. If a backup fails, start the app again before investigating. Verify a backup in an isolated test instance before relying on it.
 
 ```sh
 umask 077
@@ -187,12 +189,11 @@ For updates record your current commit, take a backup, then review the latest co
 
 ```sh
 git rev-parse HEAD
-git pull --ff-only
-sudo docker compose up -d --build
-sudo docker compose ps
+bash manage.sh update
+bash manage.sh status
 ```
 
-For a lost owner password, run the following privately. Existing owner sessions are invalidated. Sign in with the new password and change it in Account.
+For a lost owner password, run the following privately. This resets the owner authenticator and invalidates owner sessions and API keys. Enroll a new authenticator when you sign in. Sign in with the new password and change it in Account.
 
 ```sh
 sudo docker compose stop app
@@ -359,7 +360,11 @@ Stop the game and close SFTP before taking or restoring one of the three local s
 
 On a server's API page, the assigned customer can generate a 30-day token. The next token replaces the old one. Use HTTPS with a Bearer token and application/json. POST an empty JSON object to /api/native/1/metrics after replacing 1 with your server ID. The same token can call start, stop and restart for this server. Revoke it when done. Do not include it in screenshots or client-side JavaScript.
 
-Treat this as a private alpha. The daemon has Docker socket privileges on the VPS. Only its Unix control socket is shared with the panel. Resource limits include Docker CPU, RAM and process controls. Disk usage is measured periodically. Over-quota services are stopped after detection. A rapid write can fill storage before detection. Snapshots also use space outside the game allowance. Use a dedicated host, network controls that restrict access to host services, private networks and cloud metadata, off-host backups and filesystem quotas before considering unrelated tenants. Do not offer arbitrary public code execution on this build.
+Protected mode gives each server separate fixed-size data and backup filesystems. A 10 GiB plan reserves 20 GiB on the VPS. Filesystem metadata reduces usable space. Up to three snapshots share the backup volume. Leave room for both versions when restoring. The installer checks that the kernel refuses an allocation over the limit. Older or private installations still use periodic measurements. Never expose those volumes to untrusted customers.
+
+The root host service manages Docker and a dedicated nftables table. Containers share the host kernel. Tenant connections to local services and private networks are restricted. Outbound public HTTP, HTTPS and selected DNS are permitted. Verify that each workload works under this policy. Use separate machines for workloads needing stronger isolation.
+
+Run bash manage.sh verify before approving customer deployments. Check firewall rules, off-host recovery, external monitoring and abuse controls separately. See SECURITY.md in the repository. No independent audit has been completed.
 
 ## 20 · Choose Cloud and upgrade safely
 
@@ -371,6 +376,8 @@ From the checkout, use one of these commands to change the Cloud preference. The
 bash manage.sh cloud-on
 bash manage.sh cloud-off
 ```
+
+A 0.6 native node keeps its original storage after an update. To move to protected hosting use a fresh VPS and follow the migration steps in SECURITY.md. Do not point the new agent at an old data directory.
 
 Upgrading from 0.5 preserves the existing installation and leaves its Cloud enabled. First back up .env and your data separately. Run the update and review its changes, then enable the local daemon if you want it to manage new servers. The extra service receives the local Docker socket. Existing Pterodactyl links keep using their original provider. There is no automatic import of external game files.
 

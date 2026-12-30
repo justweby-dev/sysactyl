@@ -15,7 +15,7 @@ protected=0
 if "${admin[@]}" grep -Fxq 'COMPOSE_FILE=compose.yaml:compose.host.yaml' .env; then protected=1; fi
 action="${1:-}"
 if [[ -z "$action" ]]; then
-  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  0   Exit\n\n  Choose [1]  '
+  printf '  1   Service status and connection checks\n  2   Backup database\n  3   Backup and update from GitHub\n  4   Restart services\n  5   Recent logs\n  6   Resume installation\n  7   Enable native daemon\n  8   Enable Cloud\n  9   Disable Cloud\n  10  Verify protected hosting\n  0   Exit\n\n  Choose [1]  '
   read -r action </dev/tty
 fi
 backup(){
@@ -75,7 +75,7 @@ case "${action:-1}" in
   7|native)
     if ((protected)); then echo '  Protected native daemon already configured.'; exit 0; fi
     if "${admin[@]}" grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
-      echo '  Native service already configured. Use resume to rebuild.'
+      echo '  Private native storage detected. Use a new protected VPS and follow SECURITY.md for migration.'
       exit 0
     fi
     printf '  The protected root service manages Docker, storage and a dedicated firewall table. Back up and enable it? [y/N] '
@@ -95,6 +95,7 @@ case "${action:-1}" in
     fi
     compose up -d --no-deps --force-recreate app
     echo '  Cloud preference saved. Existing balances and order history have been kept.' ;;
+  10|verify) "${admin[@]}" bash native/verify.sh "${2:-}" ;;
   0|exit) exit 0 ;;
   *) echo 'Choose status, backup, update, restart, logs or resume.'; exit 1 ;;
 esac

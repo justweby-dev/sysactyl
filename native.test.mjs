@@ -263,6 +263,7 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   await enroll(owner,password)
   run('sudo','-n','systemctl','start','sysactyl-backup.service')
   assert.equal(run('sudo','-n','systemctl','is-active','sysactyl-backup.timer').trim(),'active')
+  assert.match(run('bash','manage.sh','verify','--local'),/Database integrity, staff enrollment/)
   const recovered=run('sudo','-n','python3','-c',`
 import gzip,pathlib,sqlite3
 source=sorted(pathlib.Path('/var/backups/sysactyl').glob('panel-*.sqlite.gz'))[-1]
@@ -297,8 +298,11 @@ print('verified')`)
   try{
     const url='http://'+gateway+':'+isolated.address().port
     assert.equal(await (await fetch(url)).text(),'Host service')
-    const result=run('docker','exec',container,'node','-e',
-      "fetch(process.argv[1],{signal:AbortSignal.timeout(1800)}).then(()=>console.log('reached')).catch(()=>console.log('blocked'))",url)
+    const test=spawn('docker',['exec',container,'node','-e',
+      "fetch(process.argv[1],{signal:AbortSignal.timeout(1800)}).then(()=>console.log('reached')).catch(()=>console.log('blocked'))",url])
+    let result=''
+    test.stdout.on('data',part=>{result+=part})
+    assert.equal((await once(test,'close'))[0],0)
     assert.equal(result.trim(),'blocked')
   }finally{isolated.close()}
   await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+inspect.NetworkSettings.Ports['3000/tcp'][0].HostPort)).text()).includes('Server online')}catch{return false}})
@@ -313,7 +317,12 @@ print('verified')`)
   await owner.node('write',{path:'persist.txt',data:Buffer.from('persistent').toString('base64')})
   await owner.node('stop')
   await owner.node('backup')
-  assert.equal((await owner.node('backups')).items.length,1)
+  const snapshots=(await owner.node('backups')).items
+  assert.equal(snapshots.length,1)
+  const original=await owner.node('read',{path:'persist.txt'})
+  await owner.node('write',{path:'persist.txt',hash:original.hash,data:Buffer.from('changed').toString('base64')})
+  await owner.node('restore',{backup:snapshots[0].id,confirm:'restore'})
+  assert.equal((await owner.node('read',{path:'persist.txt'})).hash,original.hash)
   run('sudo','-n','systemctl','restart','sysactyl-host')
   await until(async()=>{try{return (await owner.node('health',{},200,'node')).protected}catch{return false}})
   assert.equal(Buffer.from((await owner.node('read',{path:'persist.txt'})).data,'base64').toString(),'persistent')
