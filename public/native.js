@@ -58,7 +58,8 @@
      const {status,text,exit}=await run('logs')
      const out=$('[data-output]'),bottom=out.scrollTop+out.clientHeight>=out.scrollHeight-26
      $('[data-power]').textContent=status+(status==='exited'?' · '+exit:'')
-     out.textContent=text||'No output yet.'
+     const body=text||'No output yet.'
+     if(out.textContent!==body)out.textContent=body
      if(bottom)out.scrollTop=out.scrollHeight
    }else if(tool==='sftp'){
      const v=await run('sftp')
@@ -182,6 +183,14 @@
    })
  })
  work(refresh)
- if(tool==='console')setInterval(()=>{if(!document.hidden&&!busy)work(refresh)},3000)
+ if(tool==='console'){
+   let polling=false
+   setInterval(async()=>{
+     if(document.hidden||busy||polling)return
+     polling=true
+     try{await refresh()}catch{if(!busy)$('[data-power]').textContent='Reconnecting…'}
+     finally{polling=false}
+   },3000)
+ }
 
 })()

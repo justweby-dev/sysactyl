@@ -17,7 +17,7 @@ sudo apt-get update && sudo apt-get install -y git curl
 docker compose version
 ```
 
-If Docker or Compose is missing, the installer offers available apt packages. If your release lacks Compose v2, follow Docker's official installation instructions and retry. Do not install a competing Docker distribution on an existing production host.
+On a fresh Ubuntu or Debian VPS, the installer can install Docker and Compose with apt. If Compose is unavailable, it asks before adding Docker's official apt repository. An existing Docker installation needs its matching Compose plugin. The installer leaves existing package sources intact.
 
 ## 02 · Point a domain at the VPS
 
@@ -32,19 +32,25 @@ The project owner's example uses the DNS zone swyve.lol with record name getsysa
 
 ## 03 · Install from GitHub
 
-Replace cloud.example.com with your hostname. Run this inside Bash on your Linux VPS from a directory you control, such as your home folder. Review get.sh and install.sh in the official repository before running them. Running get.sh without a hostname opens a menu. Append --proxy when another service owns ports 80 or 443. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. Guided mode can create a missing Cloudflare DNS record with your approval.
+For guided setup, run this command in your VPS terminal. Press Enter for the standalone panel and daemon, or choose 2 for Cloud. Enter your own hostname when prompted.
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh)
+```
+
+To skip the menu, replace cloud.example.com with your hostname in the next command. Run this inside Bash on your Linux VPS from a directory you control, such as your home folder. Review get.sh and install.sh in the official repository before running them. Running get.sh without a hostname opens a menu. Append --proxy when another service owns ports 80 or 443. The installer prints the target origin, checks its files and creates a private .env. It builds the panel container, initializes the database and starts the services. Guided mode can create a missing Cloudflare DNS record with your approval.
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) cloud.example.com
 ```
 
-For the project owner, the first installation command is below.
+For the project owner, this command preselects the standalone panel and daemon with guided DNS setup. Add --cloud to include Cloud.
 
 ```sh
-bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) getsysactyl.swyve.lol
+bash <(curl -fsSL https://raw.githubusercontent.com/justweby-dev/sysactyl/main/get.sh) getsysactyl.swyve.lol --guided
 ```
 
-Use only one command. After installation, enter the new folder with cd sysactyl. Run bash manage.sh for status, backups, updates, restart, logs or resuming a stopped installation. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
+Choose one installation command. After installation, enter the new folder with cd sysactyl. Run bash manage.sh for status, backups, updates, restart, logs or resuming a stopped installation. To inspect the configuration before installing, run bash install.sh cloud.example.com --check inside a checkout. A check does not validate DNS, Docker or TLS. If the clone succeeded and a later step failed, enter the existing checkout and rerun only the installer. Existing volumes and the owner account are reused. The standard Compose project name is sysactyl. Use one instance per VPS with this configuration.
 
 ## 04 · If Nginx or Caddy already serves other websites
 

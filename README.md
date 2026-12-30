@@ -27,9 +27,9 @@ Choose a mode and enter your hostname, such as `cloud.example.com`.
 | **3 · Check** | You want to inspect the release first | Validates the hostname, files and local configuration |
 | **0 · Exit** | You want to stop | Leaves the checkout in place |
 
-The bootstrap downloads the public repository into `sysactyl/`. It can offer Git and Docker packages on apt-based systems. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. DNS and firewall settings stay under your control.
+The bootstrap downloads the public repository into `sysactyl/`. It offers Git and Docker packages on apt-based systems. A fresh Debian or Ubuntu host can also opt in to Docker's official apt repository when Compose is missing. You need curl, Bash, Git, Docker Engine, Compose v2 and root or sudo access for the install. DNS and firewall settings stay under your control.
 
-Guided setup offers DNS creation for a missing Cloudflare record, checks the web ports and configures Caddy for HTTPS on a fresh host. Allow the required ports at the provider. For a first deployment open **Servers → Request server**.
+Guided setup offers DNS creation for a missing Cloudflare record, checks the web ports and configures Caddy for HTTPS on a fresh host. Allow the required ports at the provider. When you see **Public installer verified**, you can share the shorter command printed in the terminal. Open that same address in a browser to sign in. For a first deployment open **Servers → Request server**.
 
 **Already know your hostname?** Add `--cloud` for the credit dashboard. Replace the example below. Omit `--proxy` to use bundled Caddy.
 

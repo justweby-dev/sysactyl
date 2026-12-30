@@ -194,3 +194,50 @@ test('Docker VPS · deploy, reach service, inspect metrics, console, edit, resto
     throw err
   }
 })
+
+// Use a clean checkout on the hosted build VM only. This test never runs on a customer's VPS.
+test('Installer · fresh panel and daemon, public curl route, Cloud on and back off', {
+  skip:!(real&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&
+    process.env.GITHUB_REPOSITORY==='justweby-dev/sysactyl'&&process.env.GITHUB_EVENT_NAME==='push'&&process.env.GITHUB_REF==='refs/heads/main'),
+  timeout:250000
+},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'sysactyl-install-'))
+  const domain='cloud.example.com', owner=client(3030,'https://'+domain)
+  const run=(cmd,...args)=>execFileSync(cmd,args,{encoding:'utf8',cwd:dir,stdio:'pipe',timeout:180000,maxBuffer:12*1024*1024})
+  let setup=false
+  t.after(()=>{
+    try{
+      if(setup)run('sudo','-n','docker','compose','down','--volumes','--timeout','5')
+    }finally{rmSync(dir,{recursive:true,force:true})}
+  })
+  run('git','clone','--quiet','--local',process.cwd(),'.')
+  run('git','remote','set-url','origin','https://github.com/justweby-dev/sysactyl.git')
+  for(const type of ['container','volume','network']){
+    assert.equal(run('docker',type,'ls',...(type==='container'?['-a']:[]),'-q','--filter','label=com.docker.compose.project=sysactyl').trim(),'')
+  }
+  let out
+  try{
+    out=run('bash','./get.sh',domain,'--proxy')
+    setup=true
+  }catch(err){
+    // Report only the failed step and installer errors. Keep all credentials out of CI.
+    const step=String(err.stdout).split('\n').filter(v=>v.includes('/05]')).at(-1)
+    const errors=String(err.stderr).split('\n').filter(v=>/^(Sysactyl:|Error|failed to|.*\.sh: line \d+:)/.test(v))
+    throw Error('Setup failed at '+step+' '+errors.slice(-2).join(' ').slice(0,400))
+  }
+  assert.ok(out.includes('OK · Local login page responded.')&&out.includes('OK · Native daemon connected'))
+  const password=out.match(/Initial password: (\w+)/)?.[1]
+  assert.ok(password)
+  await owner.login(password)
+  assert.ok((await owner.node('health',{},200,'node')).version)
+  await owner.send('/store',null,404)
+  for(const path of ['/','/install.sh']){
+    assert.equal(run('curl','-fsS','-H','Host: '+domain,'http://127.0.0.1:3030'+path),readFileSync(join(dir,'get.sh'),'utf8'))
+  }
+  for(const [action,status] of [['cloud-on',200],['cloud-off',404]]){
+    run('bash','manage.sh',action)
+    await until(()=>{try{return !!run('curl','-fsS','-H','Host: '+domain,'http://127.0.0.1:3030/login')}catch{return false}})
+    await owner.send('/store',null,status)
+    assert.ok((await owner.node('health',{},200,'node')).version)
+  }
+})

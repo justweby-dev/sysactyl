@@ -8,7 +8,7 @@ printf '\n  Sysactyl    /    Community 0.6   ·   Linux VPS\n'
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then printf '\033[0m'; fi
 printf '  Source      %s\n\n' "$repo"
 case "${1:-}" in
-  --help|-h) printf 'Usage: bash get.sh [your.hostname] [--cloud] [--proxy] [--check]\nRun without arguments for guided setup. Run inside an existing checkout for the maintenance menu.\n'; exit 0 ;;
+  --help|-h) printf 'Usage: bash get.sh [your.hostname] [--cloud] [--proxy] [--guided] [--check]\nRun without arguments for guided setup. Run inside an existing checkout for the maintenance menu.\n'; exit 0 ;;
 esac
 [[ $(uname -s) == Linux ]] || fail 'Open SSH to the Linux VPS first.'
 if ! command -v git >/dev/null; then
@@ -41,7 +41,7 @@ if [[ -e .env ]]; then
   exec bash ./manage.sh
 fi
 if (( $# == 0 )); then
-  printf '\n  Install Sysactyl on this VPS\n\n  1   Panel + native daemon (recommended)\n  2   Panel + native daemon + Cloud\n  3   Check this machine and domain only\n  0   Exit\n\n  Choose [1]  '
+  printf '\n  Install Sysactyl on this VPS\n\n  1   Panel + native daemon (recommended)\n  2   Panel + native daemon + Cloud\n  3   Check hostname syntax and release files\n  0   Exit\n\n  Choose [1]  '
   read -r pick </dev/tty || fail 'Pass your hostname after the command.'
   case "${pick:-1}" in
     1) ;;

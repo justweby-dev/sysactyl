@@ -54,6 +54,11 @@ if (( EUID != 0 )); then
   exec sudo bash ./install.sh "${args[@]}"
 fi
 if ((guided)) && [[ ! -f .env ]]; then
+  if ! command -v python3 >/dev/null && command -v apt-get >/dev/null; then
+    printf '  Install Python 3 for optional Cloudflare DNS setup? [y/N] '
+    read -r reply </dev/tty
+    if [[ "$reply" == [Yy] ]]; then apt-get update && apt-get --no-remove install -y python3 || echo '  Configure your DNS manually.'; fi
+  fi
   if command -v python3 >/dev/null; then
     python3 native/dns.py "$domain" </dev/tty || echo '  DNS needs attention. Finish it before opening your panel.'
   else
@@ -61,20 +66,54 @@ if ((guided)) && [[ ! -f .env ]]; then
   fi
 fi
 echo '  [03/05] Checking Docker, ports and persistent storage'
-# Use an existing Compose v2 installation. Offer OS packages only when needed.
-if ! (command -v docker >/dev/null && docker compose version >/dev/null 2>&1); then
-  command -v apt-get >/dev/null || fail 'Install Docker Engine and the docker compose plugin, then retry.'
-  printf 'Docker Compose is missing. Install available Docker packages using apt? [y/N] '
-  read -r reply </dev/tty || fail 'Install Docker Engine and Docker Compose v2 and retry.'
-  [[ "$reply" == y || "$reply" == Y ]] || fail 'No packages installed.'
+# Prefer existing packages. Never replace an existing Docker installation or OS repository.
+install_engine(){
+  command -v apt-get >/dev/null || fail 'Install Docker Engine and its Compose plugin, then retry.'
+  local answer distro suite signed file url
+  local -a packages=()
+  printf '  Install missing Docker packages with apt? [y/N] '
+  read -r answer </dev/tty || fail 'Install Docker Engine and Docker Compose v2 and retry.'
+  [[ "$answer" == [yY] ]] || fail 'No packages installed.'
   apt-get update
-  packages=()
-  if ! command -v docker >/dev/null; then packages+=(docker.io); fi
-  if apt-cache show docker-compose-plugin >/dev/null 2>&1; then packages+=(docker-compose-plugin)
-  elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then packages+=(docker-compose-v2)
-  else fail 'Install the Docker Compose v2 plugin using the official Docker instructions, then run this again.'; fi
+  if apt-cache show docker-compose-plugin >/dev/null 2>&1; then
+    if ! command -v docker >/dev/null; then packages+=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin); fi
+    packages+=(docker-compose-plugin)
+  elif apt-cache show docker-compose-v2 >/dev/null 2>&1; then
+    if ! command -v docker >/dev/null; then packages+=(docker.io); fi
+    if apt-cache show docker-buildx >/dev/null 2>&1; then packages+=(docker-buildx); fi
+    packages+=(docker-compose-v2)
+  else
+    command -v docker >/dev/null && fail 'Keep the existing engine. Install its matching Compose v2 plugin and retry.'
+    [[ -r /etc/os-release ]] || fail 'Install Docker Engine and Compose from docs.docker.com.'
+    distro=$(. /etc/os-release; printf '%s' "$ID")
+    suite=$(. /etc/os-release; printf '%s' "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")
+    [[ "$distro" =~ ^(debian|ubuntu)$ && "$suite" =~ ^[a-z][a-z0-9]+$ ]] || fail 'Install Docker Engine and Compose from docs.docker.com.'
+    signed=/etc/apt/keyrings/sysactyl-docker.asc
+    file=/etc/apt/sources.list.d/sysactyl-docker.sources
+    url="https://download.docker.com/linux/$distro"
+    if [[ -e "$file" || -L "$file" || -e "$signed" || -L "$signed" ]] ||
+       grep -qs 'download.docker.com/linux/' /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; then
+      fail 'Existing Docker package configuration found. Check apt sources and install the Docker Compose plugin.'
+    fi
+    printf '  Compose is missing from the configured sources. Add the official Docker apt repository for %s %s? [y/N] ' "$distro" "$suite"
+    read -r answer </dev/tty
+    [[ "$answer" == [Yy] ]] || fail 'Docker repository unchanged.'
+    apt-get --no-remove install -y ca-certificates curl
+    curl --proto '=https' -fsS --max-time 20 "$url/dists/$suite/Release" -o /dev/null || fail 'No Docker repository available for this release.'
+    [[ -d /etc/apt/keyrings ]] || install -d -m 0755 /etc/apt/keyrings
+    if ! curl --proto '=https' -fsS --max-time 20 "$url/gpg" -o "$signed"; then rm -f "$signed"; fail 'Cannot download the Docker signing key.'; fi
+    printf 'Types: deb\nURIs: %s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: %s\n' "$url" "$suite" "$(dpkg --print-architecture)" "$signed" > "$file"
+    chmod 0644 "$signed" "$file"
+    if ! apt-get update || ! apt-cache show docker-compose-plugin >/dev/null 2>&1; then
+      rm -f "$signed" "$file"
+      fail 'Docker repository unavailable. Removed the two new apt files.'
+    fi
+    packages+=(docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin)
+  fi
   apt-get --no-remove install -y "${packages[@]}"
-fi
+  if ! docker info >/dev/null 2>&1 && command -v systemctl >/dev/null; then systemctl start docker; fi
+}
+if ! (command -v docker >/dev/null && docker compose version >/dev/null 2>&1); then install_engine; fi
 docker compose version >/dev/null || fail 'Install Docker Compose v2.'
 docker info >/dev/null || fail 'The Docker service must be running.'
 unset DOMAIN COMPOSE_PROFILES COMPOSE_FILE COMPOSE_PROJECT_NAME SYSACTYL_CLOUD PTERO_PLAYER_URL PTERO_PLAYER_BINDINGS PTERO_PLAYER_KEY
@@ -117,6 +156,7 @@ docker compose config --quiet
 echo '  [04/05] Building selected services'
 if grep -qx 'COMPOSE_FILE=compose.yaml:compose.native.yaml' .env; then
   echo '  Native daemon enabled. Only the daemon receives Docker socket access.'
+  echo '  For private testing, restrict game and SFTP ports in your VPS provider firewall.'
   docker compose build app daemon
 else
   docker compose build app
