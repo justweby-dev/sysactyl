@@ -1,0 +1,45 @@
+name: Minecraft acceptance
+on:
+  push:
+    branches: [qa-minecraft-100-20261231]
+permissions:
+  contents: read
+jobs:
+  minecraft:
+    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'fbcb19b6a0aa492d444fb2a28e18724550cc09ec' && github.event.head_commit.message == 'Run the authorized temporary Minecraft lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        profiles: ['paper sponge', 'vanilla folia', 'fabric leaf', 'purpur pufferfish', 'forge mohist', 'neo arclight', 'spigot craftbukkit', 'quilt', 'bedrock']
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Install on an ephemeral host
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /var/lib/sysactyl-host
+          test ! -e .env
+          if ! command -v nft >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y nftables; fi
+          sudo bash install.sh laboratory.example.com --public --proxy > /dev/null
+      - name: Check actual worker and server protocol
+        env:
+          SYSACTYL_ACCEPT_MINECRAFT_EULA: 'yes'
+          PROFILES: ${{ matrix.profiles }}
+        run: |
+          read -r -a group <<< "$PROFILES"
+          python3 .github/minecraft-live.py "${group[@]}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: minecraft-${{ strategy.job-index }}
+          path: minecraft.json
+          retention-days: 7
+          if-no-files-found: error
