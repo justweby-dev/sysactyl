@@ -16,15 +16,37 @@ gzip -t "$latest"
 echo '  OK · Database backup timer and latest gzip archive'
 docker compose exec -T app node --input-type=module <<'CHECKNODE'
 import {DatabaseSync} from 'node:sqlite'
+import {send} from './native.mjs'
 const db=new DatabaseSync('/app/data/sysactyl.sqlite',{readOnly:true})
 function check(ok,message){if(!ok){console.error(message);process.exit(1)}}
 check(process.env.SYSACTYL_HOST_GUARD==='1','Panel is not using the host service.')
 check(db.prepare('PRAGMA quick_check').get().quick_check==='ok','Database integrity check failed.')
+check(!db.prepare('PRAGMA foreign_key_check').get(),'Database references are inconsistent.')
 check(!db.prepare("SELECT 1 FROM users u WHERE u.active=1 AND u.role<>'Customer' AND NOT EXISTS(SELECT 1 FROM auth_factors a WHERE a.uid=u.id AND a.session IS NULL)").get(),'Complete two-step sign-in for all active staff.')
 check(!db.prepare("SELECT 1 FROM native_jobs WHERE phase IN ('Suspending','Failed','Removal failed','Deploying','Removing')").get(),'Check pending or failed operations under Admin > Server queue.')
-for(const job of db.prepare("SELECT spec FROM native_jobs WHERE spec IS NOT NULL AND phase NOT IN ('Retired','Cancelled','Declined')").all()){
- check(JSON.parse(job.spec).guarded===true,'A server uses legacy storage. Migrate before opening registration.')
+const active=db.prepare("SELECT sid,phase,node,spec FROM native_jobs WHERE phase IN ('Ready','Suspended')").all()
+const primary=db.prepare('SELECT node FROM native_settings WHERE id=1').get()?.node
+const socket='/run/sysactyl/control.sock'
+const workers=new Set()
+for(const job of active){
+ const spec=JSON.parse(job.spec)
+ check(spec?.guarded===true,'A server uses legacy storage. Migrate before opening registration.')
+ check((spec.peer||primary)===job.node && (!spec.peer || spec.peer!==primary),'Server #'+job.sid+' has inconsistent placement.')
+ try{
+   if(spec.peer&&!workers.has(spec.peer)){
+     const health=await send(socket,'health',null,{},spec.peer)
+     check(health.protected,'Remote worker protection unavailable.')
+     workers.add(spec.peer)
+   }
+   const result=await send(socket,'verify',spec,{})
+   check(result.verified===true,'Server #'+job.sid+' needs isolation verification.')
+   check(job.phase!=='Suspended'||!result.running,'Suspended server #'+job.sid+' is still running.')
+ }catch{
+   check(false,'Cannot verify server #'+job.sid+'. Check connectivity, worker version, storage and isolation settings.')
+ }
 }
+db.close()
+console.log('  OK · Verified '+active.length+' deployments across '+workers.size+' remote workers and the panel host.')
 console.log('  OK · Database integrity, staff enrollment and deployment profiles')
 CHECKNODE
 if [[ "$mode" == --local ]]; then

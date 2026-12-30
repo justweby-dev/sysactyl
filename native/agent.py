@@ -202,6 +202,12 @@ def verify_policy(name,s,c,bind_path):
           h['NetworkMode']==name and h.get('PidMode','') in ('','private') and
           h.get('IpcMode','') in ('','private','shareable') and not h.get('PublishAllPorts') and
           c['Config']['User']=='1000:1000' and c['Config']['WorkingDir']=='/data',msg)
+    tmpfs=set((h.get('Tmpfs') or {}).get('/tmp','').split(','))
+    logs=h.get('LogConfig',{})
+    check({'nosuid','nodev','size=128m'}<=tmpfs and logs.get('Type')=='local' and
+          logs.get('Config',{}).get('max-size')=='8m' and logs['Config'].get('max-file')=='2',msg)
+    if PROTECTED:
+        check((h.get('RestartPolicy') or {}).get('Name') in ('no','on-failure'),msg)
     check(h['Memory']==h['MemorySwap']==s['ram']*1024**3 and h['NanoCpus']==s['cpu']*10**7
           and h['PidsLimit']==256 and set(h.get('Tmpfs') or {})=={'/tmp'},msg)
     paths=[m for m in c['Mounts'] if m.get('Type')!='tmpfs']
@@ -383,6 +389,11 @@ def operation(s,op,a):
         if PROTECTED and op not in ('stop','kill','sftpClose','logs','suspend'):
             host.firewall()
             host.setup(s)
+        if op=='verify':
+            check(PROTECTED,'Host verification requires a protected deployment.')
+            verify_network(name,s)
+            verify_tenant(name,s,c)
+            return {'verified':True,'running':active}
         if op=='traffic':
             check(PROTECTED,'Traffic limits require a protected host.')
             return host.traffic(s)

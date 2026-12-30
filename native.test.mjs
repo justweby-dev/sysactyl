@@ -676,6 +676,24 @@ test('Two hosts · protected panel and a separate Linux worker over private mTLS
   await owner.node('command',{line:'status'})
   await until(async()=> (await owner.node('logs')).text.includes('Online for'))
   console.log('Verified actual remote HTTP, metrics, bandwidth and console')
+  await owner.act({do:'manage',id:1,ram:2,disk:4,slots:2})
+  await owner.act({...request,template:2,name:'Panel host service',node:1})
+  await until(async()=> (await owner.send('/servers/2')).includes('Open console'),340)
+  const localId=local()
+  assert.match(localId,/^[a-f0-9]+$/)
+  const localUrl='http://127.0.0.1:25565/'
+  const localOnline=async()=>{
+    try{return (await (await fetch(localUrl,{signal:AbortSignal.timeout(2500)})).text()).trim()==='Server online'}catch{return false}
+  }
+  await until(localOnline)
+  const maintenance=(op)=>execFileSync('sudo',['-n','bash','manage.sh',op,'--local'],{encoding:'utf8',stdio:'pipe',timeout:90000})
+  maintenance('backup')
+  assert.match(maintenance('verify'),/Verified 2 deployments across 1 remote workers/)
+  const t0=performance.now()
+  await Promise.all(Array.from({length:8},async()=>{
+    for(let i=0;i<24;i++)assert.ok(await (i%2?localOnline():remoteOnline()))
+  }))
+  console.log('Verified simultaneous deployment on both hosts and 192 HTTP responses in '+Math.round(performance.now()-t0)+' ms')
   const path='remote.txt',data=Buffer.from('remote original').toString('base64')
   await owner.node('write',{path,data})
   const {hash}=await owner.node('read',{path})
@@ -698,7 +716,8 @@ test('Two hosts · protected panel and a separate Linux worker over private mTLS
     link('down')
     await owner.node('health',{worker:2},503,'node')
     await owner.node('logs',{},503)
-    assert.equal(local(),'')
+    assert.equal(local(),localId)
+    assert.ok(await localOnline())
     assert.ok((await owner.node('health',{},200,'node')).protected)
   }finally{link('up')}
   await until(remoteOnline)
@@ -710,4 +729,8 @@ test('Two hosts · protected panel and a separate Linux worker over private mTLS
   await owner.node('logs',{},404)
   await owner.act({do:'nodeRemove',id:2,ip:'192.168.247.2',ports:'28070-28071'})
   assert.equal(await remoteOnline(),false)
+  assert.ok(await localOnline())
+  await owner.act({do:'nativeJob',op:'remove',id:2,confirm:'DELETE 2'})
+  await until(async()=>/Retired/.test(await owner.send('/servers/2')),90)
+  assert.equal(local(),'')
 })
