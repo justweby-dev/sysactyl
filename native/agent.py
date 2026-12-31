@@ -183,20 +183,63 @@ def launch(s):
     return inside,flags,argv
 
 
-def container_args(name,s,image):
+def container_config(name,s,image):
+    # The CLI's interactive create selects StdinOnce. The Engine API lets us
+    # retain stdin across attaches and inspect the sandbox before first boot.
     inside,flags,command=launch(s)
-    restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
-    sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
-    runtime_flags=['--runtime=runsc'] if sandbox else []
-    return ['create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
-           # Keep stdin open after each console attachment. Docker sets StdinOnce
-           # when the initial create also requests an attached stdin stream.
-           *SECURE,'--init','--interactive','--attach','stdout','--attach','stderr','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
-           '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
-           '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
-           '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),
-           '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
-           *flags,image,*command]
+    env={'HOME':'/data','PORT':str(inside),'SERVER_PORT':str(inside)}
+    bindings={}
+    config={'Image':image,'OpenStdin':True,'StdinOnce':False,'AttachStdin':False,
+            'User':'1000:1000','WorkingDir':'/data','StopTimeout':35,
+            'Labels':{TAG:s['key'],TAG+'.spec':json.dumps(s,sort_keys=True)}}
+    if command:
+        config['Cmd']=command
+    for option,value in zip(flags[::2],flags[1::2],strict=True):
+        if option=='--publish':
+            ip,port,dst=value.split(':')
+            bindings[dst]=[dict(HostIp=ip,HostPort=port)]
+        elif option=='--env':
+            key,value=value.split('=',1)
+            env[key]=value
+        elif option=='--entrypoint':
+            config['Entrypoint']=[value]
+        else:
+            raise Problem('Unrecognized launch option')
+    restart={'Name':'no'}
+    if s.get('restart') is True:
+        restart={'Name':'on-failure','MaximumRetryCount':5} if PROTECTED else {'Name':'unless-stopped'}
+    storage={'Type':'volume','Source':name+'-data','Target':'/data'}
+    if PROTECTED:
+        storage={'Type':'bind','Source':host.source(s,'data'),'Target':'/data','BindOptions':{'Propagation':'rprivate'}}
+    h={'Init':True,'NetworkMode':name,'RestartPolicy':restart,'ReadonlyRootfs':True,
+       'SecurityOpt':['no-new-privileges:true'],'CapDrop':['ALL'],'Mounts':[storage],
+       'Tmpfs':{'/tmp':'rw,nosuid,nodev,size=128m,mode=1777'},'PortBindings':bindings,
+       'LogConfig':{'Type':'local','Config':{'max-size':'8m','max-file':'2'}},
+       'PidsLimit':256,'Memory':s['ram']*1024**3,'MemorySwap':s['ram']*1024**3,
+       'NanoCpus':s['cpu']*10**7}
+    if PROTECTED:
+        h['Dns']=['1.1.1.1','1.0.0.1']
+        if (host.ROOT/'require-runsc').exists():
+            h['Runtime']='runsc'
+    config.update(HostConfig=h,ExposedPorts={dst:{} for dst in bindings},Env=[k+'='+v for k,v in env.items()])
+    return config
+
+
+def create_stopped(name,config):
+    check(re.fullmatch(r'(sysactyl-n|sx-check)-[0-9a-f]{32}',name),'Invalid deployment name')
+    engine=Engine('localhost')
+    try:
+        engine.request('POST','/containers/create?name='+name,body=json.dumps(config).encode(),
+                       headers={'Content-Type':'application/json'})
+        reply=engine.getresponse()
+        payload=json.loads(reply.read(65536))
+        if reply.status!=201:
+            # Do not echo daemon data, mount paths or environment values.
+            raise Problem('Container creation failed. Inspect the Docker service. HTTP '+str(reply.status))
+        check(re.fullmatch('[a-f0-9]{64}',payload.get('Id','')),'Missing container identity')
+        return payload['Id']
+    finally:
+        engine.close()
 
 
 def checked_image(raw):
@@ -278,8 +321,11 @@ def create(name, s):
     verify_network(name,s)
     if not (PROTECTED and s.get('migrated') is True):
         disk(name,s,'seed')
-    docker(*container_args(name,s,image))
-    return inspect('container',name,key)
+    created=create_stopped(name,container_config(name,s,image))
+    c=inspect('container',name,key)
+    check(c and c['Id']==created and c['Config']['OpenStdin'] and not c['Config']['StdinOnce'],
+          'Console requires persistent input')
+    return c
 
 
 class Engine(http.client.HTTPConnection):

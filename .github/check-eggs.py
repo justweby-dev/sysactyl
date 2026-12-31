@@ -46,7 +46,7 @@ def spec(t):
     image=kit['image'] if kit else agent.RUNTIMES[s['runtime']][0]
     return s,kit,image
 
-def prepare(root,s,kit,args,image):
+def prepare(root,s,kit,config):
     entry=root/s['entry']
     entry.parent.mkdir(parents=True,exist_ok=True)
     if s['runtime'] in ['node','python'] or s.get('kit') in ['static','mumble']:
@@ -60,7 +60,7 @@ def prepare(root,s,kit,args,image):
         entry.write_text('<?php echo "Server online";')
         return 'php'
     shutil.copy2(build/'probe',root/'probe')
-    args[args.index(image):args.index(image)]=['--env','SX_TRANSPORTS='+','.join(kit.get('ports',['tcp']))]
+    config['Env'].append('SX_TRANSPORTS='+','.join(kit.get('ports',['tcp'])))
     if not kit or kit['cmd'][:1]==['java']:
         shutil.copy2(build/'probe.jar',entry)
         return 'java'
@@ -116,14 +116,14 @@ def run(t,s,kit,image,result):
     root=build/str(t['id'])
     root.mkdir()
     root.chmod(0o777)
-    args=agent.container_args(name,s,image)
-    args[args.index('--mount')+1]=f'type=bind,src={root},dst=/data'
-    kind=prepare(root,s,kit,args,image)
+    config=agent.container_config(name,s,image)
+    config['HostConfig']['Mounts']=[dict(Type='bind',Source=str(root),Target='/data',BindOptions={'Propagation':'rprivate'})]
+    kind=prepare(root,s,kit,config)
     result['coverage']=kind
-    assert not any(a.startswith('EULA=') for a in args)
+    assert not any(a.startswith('EULA=') for a in config['Env'])
     docker('network','create','--opt','com.docker.network.bridge.enable_icc=false',name)
     try:
-        docker(*args)
+        agent.create_stopped(name,config)
         c=json.loads(docker('inspect',name))[0]
         agent.verify_policy(name,s,c,str(root))
         h=c['HostConfig']

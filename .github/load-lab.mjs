@@ -45,7 +45,8 @@ sql(`assert.equal(one('select count(*) n from users').n,1)
  db.exec('UPDATE native_settings SET auto=1')
  const user=db.prepare("INSERT INTO users(name,role,pass,credits,slots,ram,disk) SELECT ?,'Customer',pass,1000,1,1,1 FROM users WHERE id=1")
  const session=db.prepare('INSERT INTO sessions(key,uid,expires) VALUES(?,?,?)')
- ${JSON.stringify(hashes)}.forEach((key,i)=>{
+ const sessionHashes=${JSON.stringify(hashes)}
+ sessionHashes.forEach((key,i)=>{
    const uid=user.run('Visitor'+String(i).padStart(3,'0')).lastInsertRowid
    session.run(key,uid,Date.now()+900000)
  })
