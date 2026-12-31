@@ -191,7 +191,7 @@ function action(u,p,c,key,encoded){
 
 
 
- if(['nativeSettings','nativeJob','template'].includes(a))return done(native.admin(p,u),'Native settings or deployment updated.')
+ if(['nativeSettings','nativeJob','template'].includes(a))return done(native.admin(p,u,key),'Native settings or deployment updated.')
  if(a==='linkStart'){
    earn.start(u,key)
    return done('/earn','Task opened for 30 minutes. Follow the link below and return in this browser.')
@@ -310,7 +310,7 @@ function action(u,p,c,key,encoded){
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
    const local=p.mode==='native'
-   const template=local?native.plan(p.template,p.eula,p.node,owner):null
+   const template=local?native.plan(p.template,p.eula,p.node,owner,u,key,p):null
    const auto=p.mode==='auto'
    check(local||!native.enabled||c.panel,'Choose a native server template.')
    if(auto)check(wings.ready(),'This plan is paused.')

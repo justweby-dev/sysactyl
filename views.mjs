@@ -1,4 +1,4 @@
-import {nativeTabs,runtimeTypes,kits,isDefaultEgg} from './native.mjs'
+import {nativeTabs,runtimeTypes,kits,isDefaultEgg,minecraftServer} from './native.mjs'
 import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
@@ -30,7 +30,7 @@ const date=n=>new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC'
 const many=(list,fn,blank='Nothing here yet.')=>list.map(fn).join('')||empty(blank)
 const stat=(title,value)=>`<section class="stat"><small>${esc(title)}</small><strong>${esc(value)}</strong></section>`
 const badge=s=>`<em>${esc(s)}</em>`
-const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=6"><script defer src="/native.js?v=11"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
+const shell=(title,body,look={})=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101112"><link rel="stylesheet" href="/assets.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/nodes.css?v=2"><link rel="stylesheet" href="/features.css?v=3"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/workspace.css?v=5"><link rel="stylesheet" href="/native.css?v=7"><script defer src="/native.js?v=12"></script><script defer src="/motion.js?v=6"></script><script defer src="/graphs.js?v=6"></script><title>${esc(title)} · Sysactyl</title></head><body data-skin="${esc(look.skin||'ember')}" data-pattern="${esc(look.pattern||'subtle')}"><canvas id="dotfield" aria-hidden="true"></canvas><div id="boot" aria-hidden="true"><div class="brand"><i></i>Sysactyl</div><div class="boot-line"></div></div><div id="route-progress" aria-hidden="true"></div>${body}</body></html>`
 const auth=(title,body)=>shell(title,`<div class="auth">${brand}${box(title,body)}</div>`)
 const otpInput=(required=true)=>input('code','Authenticator code'+(required?'':' · if enabled'),'','text','inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"'+(required?' required':''))
 function signIn(c,create,mfa){
@@ -72,12 +72,24 @@ const menu={
 const subpages={ticket:'support',new:'support',user:'users',create:'users'}
 
 
+const minecraftAgreement=`<dialog class="mc-agreement" aria-labelledby="mc-title" aria-describedby="mc-description">
+ <form method="dialog">
+  <div class="mc-heading"><span>Minecraft</span><button type="button" data-mc-close aria-label="Close agreement">×</button></div>
+  <h2 id="mc-title">Before you start</h2>
+  <div class="mc-target"><span class="mc-cube" aria-hidden="true"></span><div><strong data-mc-name></strong><small data-mc-detail></small></div></div>
+  <p id="mc-description">Read the Minecraft End User License Agreement before continuing. This confirmation applies only to this action.</p>
+  <a class="mc-link" href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noopener noreferrer">Read the Minecraft EULA <span aria-hidden="true">↗</span></a>
+  <label class="mc-choice"><input type="checkbox" name="eula" autocomplete="off" required><span>I have read and agree to the Minecraft EULA.</span></label>
+  <p data-mc-error role="alert" hidden></p>
+  <div class="mc-buttons"><button type="button" data-mc-cancel>Cancel</button><button type="submit" class="primary" data-mc-submit disabled>Continue</button></div>
+ </form>
+</dialog>`
 const transport=p=>p==='both'?'TCP + UDP':(p||'tcp').toUpperCase()
 function serverTools(tab,v,j,endpoint,own){
  const spec=JSON.parse(j.spec),definition=kits[spec.kit]
  const buttons=(...actions)=>up(...actions.map(([op,label,cls])=>`<button type="button" class="${cls||''}" data-operation="${op}">${label}</button>`))
  const info=`<p data-feedback role="status" hidden></p>`
- const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}">${info}${html}</div>`
+ const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}" ${minecraftServer(spec)?'data-minecraft="'+esc(v.name)+'" data-mc-profile="'+esc(v.game)+'"':''}>${info}${html}</div>`
  if(tab==='console')return shell(`<section class="console-card">
    <div class="native-head"><h2>Console</h2><em data-power>Connecting…</em></div>
    ${buttons(['start','Start','primary'],['restart','Restart'],['stop','Stop'],['kill','Kill','alert'])}
@@ -95,16 +107,18 @@ function serverTools(tab,v,j,endpoint,own){
  if(tab==='sftp')return shell(box('Temporary SFTP',empty('Paste an Ed25519 public key. Never paste a private key. The session expires after 30 minutes. Verify the server fingerprint in your file client.')+
    `<div data-ssh></div><form data-key><label>Public key<input name="publicKey" required placeholder="ssh-ed25519 …" maxlength="1024"></label><button class="primary">Open SFTP</button></form>`+
    row('Host',endpoint.split(':')[0])+row('Username','player')+row('Directory','/data')+buttons(['sftpClose','Close SFTP'],['reload','Refresh'])))
- if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days and allow metrics, start, stop and restart for this server.')+
+ if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days. '+(minecraftServer(spec)?'Minecraft keys allow metrics and stop. Confirm each start or restart in the console.':'Keys allow metrics, start, stop and restart for this server.'))+
    (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
-   `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. Replace metrics with start, stop or restart for power actions.</small>`))
+   `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. ${minecraftServer(spec)?'Replace metrics with stop to stop this server.':'Replace metrics with start, stop or restart for power actions.'}</small>`))
  return shell(pair(box('Startup',row('Runtime',definition?.name||runtimeTypes[spec.runtime])+(definition?empty(definition.tip):'')+row('Entry file',spec.entry)+row('Container port',String(definition?.dynamic?spec.port:spec.inside))+
    row('Restart policy',spec.restart?(spec.guarded?'Resume on boot · up to 5 failure retries':'Unless stopped'):'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
    link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+(spec.guarded?row('Bandwidth',(spec.mbps||100)+' Mbps per direction'):'')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
 }
 
 function queueJob(v,j,enabled){
- const call=(op,label,extra='',style='')=>act('nativeJob',label,extra,{op,id:v.id},style)
+ const mc=minecraftServer(JSON.parse(j.plan))
+ const call=(op,label,extra='',style='')=>act('nativeJob',label,
+   (mc&&['approve','retry'].includes(op)?`<span hidden data-mc-queue="${esc(v.name)}" data-mc-profile="${esc(v.game)}"></span>`:'')+extra,{op,id:v.id},style)
  const waiting=['Review','Waiting'].includes(j.phase)&&!j.spec
  const actions=[
     j.phase==='Review'?call('approve','Approve','','primary'):'',
@@ -131,7 +145,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(page==='servers'||page==='monitors')notFound(!metric||part==='metrics'&&detailKeys.includes(metric))
  const {top,bottom,space}=navigation({u,c,active,path,menu,brand})
  const look=get('SELECT skin,pattern FROM preferences WHERE uid=?',uid)||{}
- const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 1.0.0 · ${esc(u.role)}</span></footer></main>${bottom}`,look)
+ const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 1.0.0 · ${esc(u.role)}</span></footer></main>${bottom}${native.enabled&&['request','queue','servers'].includes(page)?minecraftAgreement:''}`,look)
  if(page==='policies'){
   notFound(!id||id==='profile'||Legal.valid(id))
   const state=lawState()
@@ -180,7 +194,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
      pair(select('runtime','Runtime',Object.entries(runtimeTypes),'node'),input('entry','Entry file','index.js'))+
      pair(num('inside','Container TCP port',3000,1024,65535),num('cpu','CPU limit (%)',100,10,6400))+
      num('mbps','Bandwidth per direction (Mbps)',100,1,10000)+input('version','Paper version (only for Minecraft)','1.21.4','text','')+
-     toggle('restart','Restart after host reboot unless stopped',true)+empty('Use a .js, .py or .jar file. Paper uses server.jar and port 25565. Disabling a template keeps existing deployments intact.'))):''))
+     toggle('minecraft','This custom JAR runs a Minecraft server',false)+toggle('restart','Restart after host reboot unless stopped',true)+empty('Use a .js, .py or .jar file. Paper uses server.jar and port 25565. Disabling a template keeps existing deployments intact.'))):''))
  }
 
 
@@ -303,10 +317,12 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
       '<label data-egg-search hidden>Find an egg<input type="search" placeholder="Search games, bots or runtimes" maxlength="80" autocomplete="off"></label><label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
         const kit=kits[t.kit]
         const method=(kit?!kit.auto:t.runtime==='jar')?'Upload files':'Auto install'
-        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-nest="${esc(t.nest)}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${kit?.eula||t.runtime==='paper'?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name)}</option>`
+        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-nest="${esc(t.nest)}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${minecraftServer(t)?'yes':'no'}" data-custom-jar="${t.runtime==='jar'&&!minecraftServer(t)?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name)}</option>`
       }).join('')+'</select></label><p data-egg-summary aria-live="polite"></p>'+
       pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
-      (available.some(t=>t.runtime==='paper'||kits[t.kit]?.eula)?'<div data-agreement><a href="https://www.minecraft.net/eula" target="_blank" rel="noopener">Read the Minecraft EULA</a>'+toggle('eula','For Minecraft servers, I have read and agree to the Minecraft EULA',false)+'</div>':'')
+      '<div data-mc-custom hidden>'+toggle('customMinecraft','My JAR runs a Minecraft server',false)+'</div>'+
+      '<p data-agreement hidden>The Minecraft EULA will open for confirmation before you continue.</p>'+
+      '<noscript>Enable JavaScript to confirm the Minecraft EULA.</noscript>'
     const active=c.queue&&workers.length&&native.settings().node&&!native.settings().paused&&available.length
     return cab('Create server',stats+formBox('Choose an egg and node',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
       act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Upload-based eggs stay stopped until you supply licensed server files. Multiple ports must be consecutive on the same node.')+
