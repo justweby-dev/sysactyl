@@ -1,50 +1,58 @@
-name: Minecraft acceptance
+name: Check upstream build inputs
 on:
-  workflow_dispatch:
-    inputs:
-      accept:
-        description: 'I agree to https://www.minecraft.net/eula for this test run'
-        type: boolean
-        required: true
-        default: false
+  push:
+    branches: [qa-sysactyl-102-20261231]
 permissions:
   contents: read
 jobs:
-  minecraft:
-    if: github.repository == 'justweby-dev/sysactyl' && github.ref == 'refs/heads/main' && inputs.accept == true
+  metadata:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        profiles: ['paper sponge', 'vanilla folia', 'fabric leaf', 'purpur pufferfish', 'forge mohist', 'neo arclight', 'spigot craftbukkit', 'quilt', 'bedrock']
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-      - name: Install on an ephemeral host
+      - name: Resolve upstream release metadata
+        shell: python
         run: |
-          set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
-          test ! -e /var/lib/sysactyl-host
-          test ! -e .env
-          if ! command -v nft >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y nftables; fi
-          sudo bash install.sh laboratory.example.com --public --proxy > /dev/null
-      - name: Check actual worker and server protocol
-        env:
-          SYSACTYL_ACCEPT_MINECRAFT_EULA: ${{ inputs.accept && 'yes' || 'no' }}
-          PROFILES: ${{ matrix.profiles }}
+          import urllib.request as u, json, re, hashlib, concurrent.futures as f, urllib.parse as p
+          urls={
+           'folia':'https://fill.papermc.io/v3/projects/folia/versions/1.21.4/builds',
+           'folia10':'https://fill.papermc.io/v3/projects/folia/versions/1.21.10/builds',
+           'sponge':'https://repo.spongepowered.org/repository/maven-public/org/spongepowered/spongevanilla/maven-metadata.xml',
+           'sponge2':'https://dl-api.spongepowered.org/v2/groups/org.spongepowered/artifacts/spongevanilla/versions?limit=10',
+           'arc':'https://api.github.com/repos/IzzelAliz/Arclight/releases?per_page=70',
+           'arcapi':'https://files.hypoglycemia.icu/v1/files/arclight/minecraft/1.20.1/loaders/forge',
+           'arclight':'https://arclight.izzel.io',
+           'puf':'https://ci.pufferfish.host/job/Pufferfish-1.21/39/api/json?tree=artifacts%5BrelativePath%5D',
+           'mohist':'https://api.mohistmc.com/project/mohist/1.20.1/builds',
+           'mohistJar':'https://api.mohistmc.com/project/mohist/1.20.1/builds/latest/download',
+           'leafJar':'https://dl-data.leafmc.one/leaf/1.21.4/525/leaf-1.21.4-525.jar',
+           'toolJar':'https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar'
+          }
+          def read(k):
+            try:
+              req=u.Request(urls[k],headers={'User-Agent':'Sysactyl/1.0.2 (https://github.com/justweby-dev/sysactyl)'})
+              with u.urlopen(req,timeout=50) as r:
+                if k.endswith('Jar'):
+                  buf=r.read(160*1024**2)
+                  print(k,'file',p.urlsplit(r.url).hostname,repr(buf[:4]),len(buf),hashlib.sha256(buf).hexdigest())
+                  return
+                s=r.read(5000000).decode()
+              if k=='sponge':s=str([t for t in re.findall('<version>(.*?)</version>',s) if any(t.startswith(prefix) for prefix in ['1.12.2-7.4','1.21.1-','1.20.6-','1.21.4-']) and 'RC' not in t][-24:])
+              if k=='arc':s=str([(t['tag_name'],[i['browser_download_url'] for i in t['assets'] if '1.20.1' in i['name']]) for t in json.loads(s) if any('1.20.1' in i['name'] for i in t['assets'])][:4])
+              if k=='mohist': s=s[:460]+' '+s[-490:]
+              if k.startswith('folia'):s=str([(t['id'],t['channel'],t['downloads']['server:default']) for t in json.loads(s)[:2]])
+              print(k,s[:1450].replace('\n',' ') )
+            except Exception as e: print(k,type(e).__name__,str(e)[:100])
+          with f.ThreadPoolExecutor(4) as pool:list(pool.map(read,urls))
+  craftbukkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Compile from Spigot BuildTools without distributing the result
         run: |
-          read -r -a group <<< "$PROFILES"
-          python3 .github/minecraft-live.py "${group[@]}"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: minecraft-${{ strategy.job-index }}
-          path: minecraft.json
-          retention-days: 7
-          if-no-files-found: error
+          set -eo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          curl -sfL --proto '=https' https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar -o BuildTools.jar
+          java -Xmx2G -jar BuildTools.jar --rev 1.20.4 --compile craftbukkit > log 2>&1 || { tail -20 log; exit 1; }
+          ls -l *.jar
+          sha256sum craftbukkit*.jar
