@@ -384,6 +384,19 @@ def send(c,line):
     return {'message':'Sent to server input'}
 
 
+def finish_world(c,s):
+    # CraftBukkit may exit on TERM before its first level.dat is written.
+    # Let its own stop command finish, then enforce the Docker power action.
+    # Avoid a restart race on legacy hosts with an always-on restart policy.
+    if s.get('kit')!='craftbukkit' or not c['State']['Running']:
+        return
+    if c['HostConfig']['RestartPolicy']['Name'] not in ('no','on-failure'):
+        return
+    with contextlib.suppress(Problem,OSError):
+        send(c,'stop')
+        docker('wait',c['Id'],timeout=20)
+
+
 def transfer(name,s,op,a):
     side=name+'-sftp'
     ssh=inspect('container',side,s['key'])
@@ -499,6 +512,8 @@ def operation(s,op,a):
                 verify_tenant(name,s,c)
                 check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
             if op=='restart' or active!=(op=='start'):
+                if op in ('stop','restart'):
+                    finish_world(c,s)
                 docker(op,c['Id'],timeout=70)
             if PROTECTED and op in ('start','restart'):
                 host.mark(s,True)

@@ -6,14 +6,14 @@ permissions:
   contents: read
 jobs:
   minecraft:
-    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'c82f0de090424497f8bc8f579d9fe06cfaeb4265' && github.event.head_commit.message == 'Run approved temporary game acceptance checks'
+    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'f808b0010393ccee53c3ac25a5ddc19d254c5bf1' && github.event.head_commit.message == 'Run approved temporary game acceptance checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        profiles: ['paper vanilla', 'fabric purpur', 'forge neo', 'spigot quilt', 'bedrock']
+        profiles: ['craftbukkit']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

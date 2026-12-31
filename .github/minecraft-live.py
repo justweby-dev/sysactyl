@@ -227,6 +227,12 @@ def test(t,kit):
             result['play']=player(s)
             print('PLAY',k,result['play'],flush=True)
             call(s,'stop')
+            if k=='craftbukkit':
+                result['stage']='player save'
+                check(call(s,'read',path='world/level.dat')['data'],'No world after first stop')
+                entries=call(s,'list',path='world/playerdata')['items']
+                check(any(x['name'].endswith('.dat') for x in entries),'No saved player data')
+                result['playerSave']=True
             configure_client_lab(s,False)
             result['stage']='online restart'
             call(s,'start')
