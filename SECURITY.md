@@ -1,4 +1,4 @@
-# Operating Sysactyl 1.0.0
+# Operating Sysactyl 1.0.1
 
 This release includes a protected host profile with optional private workers. Decide which workloads you can accept before opening registration. The host runs customer binaries in containers on a shared kernel. Use a separate VM for each trust boundary if customers can run arbitrary unreviewed software. The [first-party review](AUDIT.md) covers specific controls. There has been no independent security audit. Before accepting arbitrary customer workloads, complete an independent review, production-load test and recovery drill on your own infrastructure.
 
@@ -13,6 +13,12 @@ This release includes a protected host profile with optional private workers. De
 7. Leave sign-up and automatic customer deployment disabled while validating your VM. Review node capacity, templates and ports. Run `bash manage.sh verify` from the checkout. It checks the host service, tenant rules, backup timer and archive freshness, database, staff enrollment, deployment placement, active worker isolation, server storage profiles, HTTPS login and installer responses. The local-only variant skips external HTTPS checks.
 8. Launch a small test workload. Verify the actual game protocol from outside the host. Exercise power actions, suspension, SFTP, restore, reboot and the workload's required Internet destinations. Set provider billing limits and arrange bandwidth abuse monitoring and DDoS filtering. Configure external alerts for service failure, boot failures, backup freshness, disk and inode pressure, failed deployments and certificate expiration. Test the alert path.
 9. Save independent off-host copies of panel data, game data and secrets. Restore them into an isolated environment before accepting paying customers. Publish accurate policies and a private channel for incident reports.
+
+## Minecraft controls
+
+Every manual Minecraft Start or Restart in Sysactyl requires an explicit confirmation. This includes an owner working on a customer server. The request, approval and deployment retry each have their own confirmation. The panel checks the authenticated session, action and target, consumes a one-use value with a 60-second lifetime and records the account, action, target and time in the audit log. A cancelled prompt sends no power command. Server tokens can still stop a Minecraft server and read metrics.
+
+The confirmation applies to interactive controls. A session holder can intentionally submit confirmation through HTTP. Protect sessions and the worker socket. Boot and failure recovery follow the server restart policy. External control panels manage their own power actions. Mark custom JARs and external profiles that run Minecraft, including old profiles with generic names. Sysactyl cannot determine the contents of arbitrary user code. Disable generic runtimes for customers who should only use managed profiles.
 
 ## What the host enforces
 

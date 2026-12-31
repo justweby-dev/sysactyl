@@ -82,7 +82,7 @@ class PaperRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def paper(version):
-    headers = {'User-Agent': 'Sysactyl/1.0.0 (https://github.com/justweby-dev/sysactyl)'}
+    headers = {'User-Agent': 'Sysactyl/1.0.1 (https://github.com/justweby-dev/sysactyl)'}
     def fetch(url, limit):
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),PaperRedirect())
         with opener.open(urllib.request.Request(paper_source(url),headers=headers),timeout=50) as res:
@@ -143,6 +143,9 @@ server.serve_forever()
         elif s.get('eula') is True and s['kit']!='bedrock':
             write('eula.txt',b'eula=true\n')
             write('server.properties',b'server-port=25565\nonline-mode=true\nenable-rcon=false\n')
+    elif s['runtime']=='jar' and s.get('eula') is True:
+        write('eula.txt',b'eula=true\n')
+        write('server.properties',('server-port='+str(s['inside'])+'\nonline-mode=true\nenable-rcon=false\n').encode())
     elif s['runtime'] == 'paper':
         require(s.get('eula') is True, 'Confirm the Minecraft EULA first')
         if not (ROOT / 'server.jar').exists():

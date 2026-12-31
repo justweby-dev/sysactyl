@@ -1,6 +1,6 @@
 import {factors} from './auth.mjs'
 import {isIP} from 'node:net'
-import {createNative,exportEgg,cloudActions,cloudPages} from './native.mjs'
+import {createNative,externalMinecraft,exportEgg,cloudActions,cloudPages} from './native.mjs'
 import {createMonitor} from './monitor.mjs'
 import {provisioning} from './provisioning.mjs'
 import {telemetry} from './telemetry.mjs'
@@ -191,7 +191,7 @@ function action(u,p,c,key,encoded){
 
 
 
- if(['nativeSettings','nativeJob','template'].includes(a))return done(native.admin(p,u),'Native settings or deployment updated.')
+ if(['nativeSettings','nativeJob','template'].includes(a))return done(native.admin(p,u,key),'Native settings or deployment updated.')
  if(a==='linkStart'){
    earn.start(u,key)
    return done('/earn','Task opened for 30 minutes. Follow the link below and return in this browser.')
@@ -205,7 +205,12 @@ function action(u,p,c,key,encoded){
    permitted(owner)
    if(a==='wingsSave'){check(!native.enabled||!p.local||(p.local!==native.settings().node&&!native.paired(p.local)),'Use a separate node for legacy deployments.');wings.save(p,c)}
    if(a==='wingsUser')wings.map(p)
-   if(a==='wingsRetry')wings.retry(p)
+   if(a==='wingsRetry'){
+     const j=wings.job(int(p.id))
+     if(j&&!j.port&&p.reset!=='yes'&&externalMinecraft(p.latest==='yes'?c.wings:JSON.parse(j.profile)))
+       native.requireConfirmation(u,key,'externalRetry',j.sid,p)
+     wings.retry(p)
+   }
    if(a==='earnConfig')earn.configure(p,c)
    if(a==='creditReview')earn.review(int(p.id))
    audit(({wingsSave:'Updated provisioning',wingsUser:'Updated account mapping',wingsRetry:'Reviewed deployment',earnConfig:'Updated reward settings',creditReview:'Released verified reward'})[a]+(p.id?' #'+String(p.id).slice(0,12):''))
@@ -310,10 +315,13 @@ function action(u,p,c,key,encoded){
    check(free.slots&&ram<=free.ram&&disk<=free.disk,'Not enough available resources.')
    check(!get("SELECT id FROM servers WHERE uid=? AND name=? COLLATE NOCASE AND state IN ('Queued','Ready')",uid,name),'Choose another server name.')
    const local=p.mode==='native'
-   const template=local?native.plan(p.template,p.eula,p.node,owner):null
+   const template=local?native.plan(p.template,p.eula,p.node,owner,u,key,p):null
    const auto=p.mode==='auto'
    check(local||!native.enabled||c.panel,'Choose a native server template.')
-   if(auto)check(wings.ready(),'This plan is paused.')
+   if(auto){
+     check(wings.ready(),'This plan is paused.')
+     if(externalMinecraft(c.wings))native.requireConfirmation(u,key,'external',c.wings.egg,p)
+   }
    const id=run("INSERT INTO servers(uid,name,game,ram,disk,state,ts) VALUES(?,?,?,?,?,'Queued',?)",uid,name,local?template.name:auto?c.wings.name:text(p.game,1,70),ram,disk,now).lastInsertRowid
    if(local){
      const phase=native.enqueue(id,template,owner)

@@ -12,7 +12,7 @@ Each comma-separated port entry consumes another consecutive IPv4 allocation on 
 
 ## Test coverage
 
-The [release report](AUDIT.md#all-64-catalog-profiles) describes each test type. Browse the [latest runs](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for the **Sysactyl-Egg-Checks** artifact with profile IDs, coverage and image identifiers. Consent-only checks end before game startup. Use licensed files to validate a game before enabling it for customers.
+The [release report](AUDIT.md#all-64-catalog-profiles) describes each test type. Browse the [latest runs](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) for the **Sysactyl-Egg-Checks** artifact with profile IDs, coverage and image identifiers. The regular suite stops at consent. See the separate [Minecraft run](MINECRAFT-TESTS.md) for game launches and which server files were used. Use licensed files to validate a game before enabling it for customers.
 
 ## Applications
 
@@ -58,9 +58,11 @@ The [release report](AUDIT.md#all-64-catalog-profiles) describes each test type.
 
 ## Minecraft
 
+Every user sees the [Minecraft EULA](https://www.minecraft.net/en-us/eula) prompt on request, approval, deployment retry, manual Start and manual Restart. Mark custom Java uploads that run Minecraft. Use SFTP for large JAR files.
+
 | Egg | Setup | RAM / disk (GiB) | Allocations | First start |
 | --- | --- | --- | --- | --- |
-| Paper 1.21.4 · Default | Auto | 2 / 1 | TCP | Accept the EULA in the request. Downloads a stable Paper build and checks its SHA-256 digest. |
+| Paper 1.21.4 · Default | Auto | 2 / 1 | TCP | Downloads a stable Paper build and checks its SHA-256 digest. |
 | Forge Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Forge Minecraft 1.20.1 at first start. Read the Minecraft EULA. |
 | Sponge (SpongeVanilla) · Default | Upload | 1 / 1 | TCP | Upload server.jar for Java 8 and configure TCP 25565. |
 | Vanilla Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Vanilla Minecraft 1.21.4 at first start. Read the Minecraft EULA. |
@@ -75,7 +77,7 @@ The [release report](AUDIT.md#all-64-catalog-profiles) describes each test type.
 | Mohist | Upload | 2 / 1 | TCP | Upload mohist.jar for Java 17 and configure TCP 25565. |
 | Arclight | Upload | 2 / 1 | TCP | Upload arclight.jar for Java 17 and configure TCP 25565. |
 | CraftBukkit | Upload | 2 / 1 | TCP | Upload craftbukkit.jar for Java 17 and configure TCP 25565. |
-| Minecraft Bedrock · RakNet | Auto | 2 / 4 | UDP | Downloads the Bedrock dedicated server. Uses one IPv4 UDP port and RakNet. Requires a compatible client and the Minecraft EULA. |
+| Minecraft Bedrock · NetherNet | Auto | 2 / 4 | TCP + UDP | Allow both protocols on one assigned port. For NAT use the reachable IPv4 address as the allocation alias. See [migration steps](OPERATIONS.md#upgrading-minecraft-hosts-to-101). |
 
 ## Minecraft proxies
 

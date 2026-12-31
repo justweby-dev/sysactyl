@@ -31,6 +31,26 @@ class PolicyTests(unittest.TestCase):
     def verify(self,c):
         agent.verify_policy(self.name,self.s,c,'/test/tenant')
 
+    def test_bedrock_transport(self):
+        s=dict(self.s,kit='bedrock',runtime='kit',ram=3,disk=4,inside=19132,
+               entry='bedrock_server',extra=[],eula=True,nethernet=True)
+        agent.validate(s)
+        _,flags,_=agent.launch(s)
+        for proto in ['udp','tcp']:
+            self.assertIn('127.0.0.1:28111:19132/'+proto,flags)
+        self.assertIn('SERVER_UDP_PORTS=127.0.0.1:28111:19132',flags)
+        self.assertIn('TRANSPORT=nethernet',flags)
+        s.update(ip='0.0.0.0',advertise='192.0.2.7')
+        agent.validate(s)
+        self.assertIn('SERVER_UDP_PORTS=192.0.2.7:28111:19132',agent.launch(s)[1])
+        with self.assertRaises(agent.Problem):
+            agent.validate(dict(s,advertise='0.0.0.0'))
+        del s['advertise'],s['nethernet']
+        _,legacy,_=agent.launch(s)
+        self.assertIn('TRANSPORT=raknet',legacy)
+        self.assertIn('0.0.0.0:28111:19132/udp',legacy)
+        self.assertNotIn('0.0.0.0:28111:19132/tcp',legacy)
+
     def test_effective_runtime_configuration(self):
         self.verify(self.c)
         for field,value in [('Privileged',True),('PidsLimit',0),('ReadonlyRootfs',False),

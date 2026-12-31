@@ -70,6 +70,10 @@ def validate(s):
     for port in [s['port'],*s.get('extra',[])]:
         check(type(port) is int and 1024<=port<=65535 and port not in (2022,3030,2375,2376,8080,9443))
     check(str(ipaddress.IPv4Address(s['ip'])) == s['ip'])
+    if 'advertise' in s:
+        check(s.get('kit')=='bedrock' and s.get('nethernet') is True and isinstance(s['advertise'],str))
+        address=ipaddress.IPv4Address(s['advertise'])
+        check(not address.is_unspecified and not address.is_multicast,'Choose a reachable IPv4 address for Bedrock.')
     return PREFIX + s['key']
 
 
@@ -145,6 +149,15 @@ def launch(s):
     kit=KITS.get(s.get('kit'),{})
     args={'port':s['port'],'heap':s['ram']*768}
     args.update({'extra'+str(i):v for i,v in enumerate(s.get('extra',[]),1)})
+    if s.get('kit')=='bedrock':
+        if s.get('nethernet') is True:
+            # The shared UDP gameplay port and TCP signaling port use the same allocation.
+            ip=ipaddress.IPv4Address(s.get('advertise',s['ip']))
+            args['advertise']=str(ip) if ip.is_global or ip.is_loopback or 'advertise' in s else '<public_ipv4>'
+        else:
+            # Existing UDP-only deployments retain their recorded port layout until migrated.
+            env={k:v for k,v in kit['env'].items() if k!='SERVER_UDP_PORTS'}
+            kit=dict(kit,ports=['udp'],env=dict(env,TRANSPORT='raknet'))
     flags=[]
     inside=s['port'] if kit.get('dynamic') else s['inside']
     for i,proto in enumerate(kit.get('ports',['tcp'])):

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import {totp} from './auth.mjs'
-import {kits,send as nodeRequest} from './native.mjs'
+import {kits,minecraftJob,minecraftServer,send as nodeRequest} from './native.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {spawn,execFileSync} from 'node:child_process'
@@ -55,6 +55,18 @@ async function until(fn,tries=20){
  }
  assert.fail('Expected state not reached')
 }
+test('Bundled and custom Minecraft profiles keep the prompt on existing and new servers',()=>{
+ for(const kit of ['java8','java11','java17','java25']){
+   assert.equal(minecraftServer({kit,runtime:'kit'}),false)
+   assert.equal(minecraftServer({kit,runtime:'kit',minecraft:1}),true)
+ }
+ for(const [kit,t] of Object.entries(kits)){
+   assert.equal(minecraftServer({kit,runtime:'kit'}),!!t.eula)
+ }
+ assert.ok(minecraftJob({spec:'{"runtime":"jar","eula":false}',plan:'{"runtime":"jar","nest":"Minecraft"}'}))
+ assert.ok(minecraftServer({runtime:'jar',name:'Paper custom'}))
+ assert.equal(minecraftServer({runtime:'jar',name:'Web service'}),false)
+})
 test('Native queue, optional Cloud, isolated server controls, token scopes and cleanup',{timeout:35000},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'sx-native-')),sock=dir+'/control.sock',calls=[]
  const api=http.createServer(async(req,res)=>{
@@ -183,6 +195,46 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  await a.node('start',{},403,3,apiKey)
  await a.login(secret,'first')
  await a.node('logs',{},200,3)
+
+ // Reuse the released allocation. This test double never runs Minecraft.
+ await o.act({do:'nativeJob',op:'remove',id:3,confirm:'DELETE 3'})
+ await until(async()=>/Retired/.test(await a.send('/servers/3')))
+ await o.act({do:'nativeSettings',node:1})
+ const mc={...request,template:3,ram:2,disk:2,name:'Consent checks',eula:'on'}
+ const grant=async (who,action,target,more={})=>(await who.node('consent',{action,target,accepted:true,...more},200,'node')).value
+ await b.act(mc,428)
+ await b.node('consent',{action:'request',target:3,accepted:false},400,'node')
+ await b.node('consent',{action:'request',target:1,accepted:true},400,'node')
+ const one=await grant(b,'request',3)
+ await a.act({...mc,consent:one},428)
+ await b.act({...mc,consent:one})
+ await o.act({do:'nativeJob',op:'approve',id:4},428)
+ const approve=await grant(o,'approve',4)
+ await o.act({do:'nativeJob',op:'approve',id:4,consent:approve})
+ await until(async()=>/Open console/.test(await b.send('/servers/4')))
+ assert.ok(calls.some(([op,s])=>op==='deploy'&&s.runtime==='paper'&&s.eula))
+ assert.match(await b.send('/servers/4/console'),/data-minecraft="Consent checks"/)
+ assert.match(await o.send('/servers/4/console'),/data-minecraft="Consent checks"/)
+ const starts=()=>calls.filter(([op])=>op==='start'||op==='restart').length
+ const before=starts()
+ await b.node('start',{eula:'on',confirm:'start'},428,4)
+ await o.node('restart',{},428,4)
+ await a.node('consent',{action:'start',target:4,accepted:true},404,'node')
+ const access=(await b.node('issue',{},200,4)).value
+ await b.node('start',{accepted:true},403,4,access)
+ await b.node('consent',{action:'start',target:4,accepted:true},403,'node',access)
+ const start=await grant(b,'start',4)
+ await o.node('start',{consent:start},428,4)
+ await b.node('restart',{consent:start},428,4)
+ assert.equal(starts(),before)
+ await b.node('start',{consent:start},200,4)
+ await b.node('start',{consent:start},428,4)
+ await o.node('restart',{consent:await grant(o,'restart',4)},200,4)
+ assert.equal(starts(),before+2)
+ await b.node('stop',{},200,4,access)
+ const records=await o.send('/audit')
+ assert.match(records,/Minecraft EULA accepted/)
+ assert.doesNotMatch(records,new RegExp(start))
 })
 
 // Only the official push job or an explicit operator request may launch real containers.

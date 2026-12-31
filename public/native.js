@@ -1,6 +1,129 @@
 'use strict'
+// The dialog is independent from the deployment and console forms. Cancel never posts an action.
+const minecraftPrompt=(()=>{
+ const dialog=document.querySelector('dialog.mc-agreement')
+ if(!dialog)return ()=>Promise.reject(Error('Reload the panel to confirm the Minecraft EULA.'))
+ const form=dialog.querySelector('form'),choice=form.elements.eula
+ const submit=form.querySelector('[data-mc-submit]'),error=form.querySelector('[data-mc-error]')
+ let current=null
+ function reset(){
+   choice.checked=false
+   submit.disabled=true
+   submit.textContent='Continue'
+   error.hidden=true
+   error.textContent=''
+ }
+ function finish(value=null){
+   const pending=current
+   current=null
+   pending?.controller.abort()
+   if(dialog.open)dialog.close()
+   reset()
+   pending?.resolve(value)
+ }
+ dialog.querySelectorAll('[data-mc-close],[data-mc-cancel]').forEach(b=>b.addEventListener('click',()=>finish()))
+ dialog.addEventListener('cancel',e=>{e.preventDefault();finish()})
+ dialog.addEventListener('close',()=>{if(!dialog.open&&current)finish()})
+ window.addEventListener('pagehide',()=>finish())
+ choice.addEventListener('change',()=>{submit.disabled=!choice.checked||!!current?.busy})
+ form.addEventListener('submit',async event=>{
+   event.preventDefault()
+   const pending=current
+   if(!pending||pending.busy||!choice.checked)return
+   pending.busy=true
+   submit.disabled=true
+   choice.disabled=true
+   submit.textContent='Confirming…'
+   error.hidden=true
+   try{
+     const response=await fetch('/api/native/node/consent',{method:'POST',redirect:'error',cache:'no-store',
+       headers:{'Content-Type':'application/json'},signal:pending.controller.signal,
+       body:JSON.stringify({...pending.scope,accepted:true})})
+     const data=await response.json()
+     if(!response.ok||!data.value)throw Error(data.error||'Confirmation failed. Try again.')
+     if(current===pending)finish(data.value)
+   }catch(e){
+     if(current!==pending)return
+     pending.busy=false
+     submit.textContent=pending.button
+     choice.disabled=false
+     choice.checked=false
+     error.textContent=e.message||'Try again.'
+     error.hidden=false
+     choice.focus()
+   }
+ })
+ return ({name,detail,button,action,target,custom=false})=>new Promise((resolve,reject)=>{
+   if(current||dialog.open){resolve(null);return}
+   reset()
+   choice.disabled=false
+   current={resolve,scope:{action,target,custom},controller:new AbortController(),button}
+   dialog.querySelector('[data-mc-name]').textContent=name
+   dialog.querySelector('[data-mc-detail]').textContent=detail
+   dialog.querySelector('#mc-title').textContent=({start:'Start server?',restart:'Restart server?',request:'Confirm your request',external:'Confirm your request',externalRetry:'Retry deployment?',approve:'Approve deployment?',retry:'Retry deployment?'})[action]
+   submit.textContent=button
+   try{dialog.showModal();choice.focus()}catch(e){current=null;reject(e)}
+ })
+})()
+function minecraftForm(form,getScope){
+ let sending=false,waiting=false
+ form.addEventListener('submit',async event=>{
+   if(sending)return
+   const scope=getScope()
+   if(!scope)return
+   event.preventDefault()
+   if(waiting)return
+   waiting=true
+   const button=event.submitter
+   try{
+     const consent=await minecraftPrompt(scope)
+     if(!consent||!form.isConnected||JSON.stringify(getScope())!==JSON.stringify(scope))return
+     const fields=Object.entries({consent,eula:'on'}).map(([name,value])=>{
+       const el=document.createElement('input')
+       el.type='hidden';el.name=name;el.value=value
+       form.append(el)
+       return el
+     })
+     sending=true
+     try{form.requestSubmit(button||undefined)}
+     finally{sending=false;fields.forEach(el=>el.remove())}
+   }catch(e){
+     const message=document.createElement('p')
+     message.setAttribute('role','alert')
+     message.textContent=e.message
+     form.append(message)
+   }finally{waiting=false}
+ })
+}
+;document.querySelectorAll('[data-mc-external],[data-mc-retry]').forEach(marker=>{
+ const form=marker.closest('form'),data=marker.dataset
+ minecraftForm(form,()=>{
+   if(data.mcExternal){
+     if(form.elements.mode.value!=='auto')return null
+     return {action:'external',target:data.mcExternal,name:form.elements.name.value,
+       detail:data.mcProfile,button:form.querySelector('button').textContent}
+   }
+   if((form.elements.latest.checked?data.latest:data.original)!=='1')return null
+   return {action:'externalRetry',target:data.mcRetry,name:data.mcName,detail:data.mcProfile,button:'Retry deployment'}
+ })
+})
+;document.querySelectorAll('[data-mc-queue]').forEach(marker=>{
+ const form=marker.closest('form')
+ minecraftForm(form,()=>({action:form.elements.op.value,target:form.elements.id.value,
+   name:marker.dataset.mcQueue,detail:marker.dataset.mcProfile,button:form.querySelector('button').textContent}))
+})
 ;document.querySelectorAll('[data-egg-selector]').forEach(select=>{
  const form=select.form,search=form.querySelector('[data-egg-search]'),summary=form.querySelector('[data-egg-summary]')
+ const custom=form.elements.customMinecraft
+ const agreement=form.querySelector('[data-agreement]')
+ const isMinecraft=()=>select.selectedOptions[0]?.dataset.eula==='yes'||custom.checked
+ custom.addEventListener('change',()=>{agreement.hidden=!isMinecraft()})
+ minecraftForm(form,()=>{
+   const picked=select.selectedOptions[0]
+   if(!picked||!isMinecraft())return null
+   return {action:'request',target:picked.value,name:form.elements.name.value,detail:picked.textContent,
+     custom:custom.checked,button:submit.textContent}
+ })
  const options=[...select.options],submit=form.querySelector('button[type="submit"],button:not([type])')
  search.hidden=false
  const filter=()=>{
@@ -10,7 +133,12 @@
    select.replaceChildren(...matches)
    if(matches.some(x=>x.value===before))select.value=before
    submit.disabled=!matches.length
-   if(!matches.length)summary.textContent='No matching eggs. Try a game name or clear the filter.'
+   if(!matches.length){
+     summary.textContent='No matching eggs. Try a game name or clear the filter.'
+     custom.checked=false
+     form.querySelector('[data-mc-custom]').hidden=true
+     agreement.hidden=true
+   }
    else update()
  }
  search.querySelector('input').addEventListener('input',filter)
@@ -22,12 +150,9 @@
      field.min=value
      if(+field.value<+value)field.value=value
    }
-   const agreement=form.querySelector('[data-agreement]')
-   if(agreement){
-     agreement.hidden=eula!=='yes'
-     form.elements.eula.required=!agreement.hidden
-     form.elements.eula.checked=false
-   }
+   custom.checked=false
+   form.querySelector('[data-mc-custom]').hidden=select.selectedOptions[0].dataset.customJar!=='yes'
+   agreement.hidden=eula!=='yes'
  }
  select.addEventListener('change',update)
  update()
@@ -187,7 +312,13 @@
    }else{
      if(op==='kill'&&!confirm('Force the process to exit without saving?'))return
      if(op==='issue'&&!confirm('Replace any existing API key?'))return
-     const v=await run(op,{confirm:op})
+     const args={confirm:op}
+     if((op==='start'||op==='restart')&&area.hasAttribute('data-minecraft')){
+       args.consent=await minecraftPrompt({action:op,target:id,name:area.dataset.minecraft,detail:area.dataset.mcProfile,
+         button:op==='start'?'Start server':'Restart server'})
+       if(!args.consent)return 'Cancelled. Server unchanged.'
+     }
+     const v=await run(op,args)
      if(op==='issue'||op==='revoke'){
        const out=$('[data-token]')
        out.hidden=!v.value;out.textContent=v.value||''

@@ -6,17 +6,23 @@
 
 [Installation guide](GUIDE.md) · [Egg catalog](EGGS.md) · [Operations](OPERATIONS.md) · [Native deployment](GUIDE.md#19--deploy-on-a-standalone-vps) · [External panel setup](GUIDE.md#14--automated-external-deployments) · [Live players](GUIDE.md#15--live-paper-players) · [Rewards](GUIDE.md#16--verified-ad-and-linkvertise-rewards) · [Live graphs](GUIDE.md#17--monitor-live-resources) · [Brand assets](brand) · [MIT license](LICENSE)
 
-> **1.0.0 · Self-hosted edition** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Native deployments run without an external control panel.
+> **1.0.1 · Self-hosted edition** · Host on one VPS or pair protected workers over a private network. Cloud is optional. Native deployments run without an external control panel.
 >
 > **Protected hosting is the fresh-install default.** Each tenant receives hard storage limits, a separate snapshot filesystem and restricted networking. Owners and staff enroll an authenticator. The privileged service runs on a dedicated host. Public registration starts closed. Review the [security and launch checklist](SECURITY.md) before approving untrusted workloads.
 >
 > Existing 0.6 native installations keep their named volumes. [Plan a migration](SECURITY.md#updates-and-migration) to gain hard quotas. Read the [security review and test results](AUDIT.md) before opening registration. This release has not had an independent security audit.
 
+## Starting a Minecraft server
+
+Every user, including the owner, gets an unchecked [Minecraft EULA](https://www.minecraft.net/en-us/eula) dialog on each request, deployment approval, retry, manual Start and manual Restart. Cancel leaves the action unsubmitted. Server API keys can stop Minecraft and read metrics. Boot and crash recovery follow the configured restart policy.
+
+[Phone preview](https://github.com/justweby-dev/sysactyl/releases/download/v1.0.1/Sysactyl-Minecraft-Start-Mobile.png) · [Desktop preview](https://github.com/justweby-dev/sysactyl/releases/download/v1.0.1/Sysactyl-Minecraft-Restart.png) · [Minecraft test results](MINECRAFT-TESTS.md) · [Bedrock and custom JAR upgrades](OPERATIONS.md#upgrading-minecraft-hosts-to-101)
+
 ## What the release checks cover
 
-The [verification workflow](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) tests installation, authentication, storage limits, backups and a protected worker on a second Linux VM. It also checks the desktop and mobile panel. The per-egg report distinguishes 48 container runtime tests from 16 Minecraft consent checks. Test files stand in for third-party binaries. Check each game with your own authorized files before offering it to players.
+The [verification workflow](https://github.com/justweby-dev/sysactyl/actions/workflows/verify.yml) tests installation, authentication, storage limits, backups and a protected worker on a second Linux VM. It also checks the desktop and mobile panel. The per-egg report distinguishes 48 container runtime tests from 16 Minecraft consent checks. The separate opt-in Minecraft lab uses real auto-installers and compatible Vanilla JARs on upload profiles. Other runtime checks use test files where third-party binaries are required. Check each game with your own authorized files before offering it to players.
 
-Use the [versioned release](https://github.com/justweby-dev/sysactyl/releases/tag/v1.0.0) for a fixed source snapshot, checksums and the per-profile report. The one-line installer below follows the main branch.
+Use the [versioned release](https://github.com/justweby-dev/sysactyl/releases/tag/v1.0.1) for a fixed source snapshot, checksums and the per-profile report. The one-line installer below follows the main branch.
 
 ## Install on your VPS
 

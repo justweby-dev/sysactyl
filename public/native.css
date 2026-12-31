@@ -14,3 +14,28 @@ body main>.sx-subtabs{display:flex;flex-wrap:wrap;overflow:visible}
 body main>.sx-subtabs a{padding:10px 12px}
 @media(max-width:700px){.native-tools .actions{gap:6px}.native-tools button{padding:10px}.native-tools section{padding:14px}.native-tools [data-output]{padding:12px;font-size:13px}.native-tools input{font-size:16px}}
 [data-setup-key] { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; line-height: 1.5; font-size: 1rem; }
+/* Native dialog keeps keyboard focus inside the decision and restores it on close. */
+.mc-agreement{width:min(444px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 30px);padding:0;border:1px solid color-mix(in srgb,var(--t-hot) 12%,var(--line));border-radius:22px;color:#f8f7f5;background:var(--t-card);box-shadow:0 30px 100px #0009;overflow-y:auto;overscroll-behavior:contain}
+.mc-agreement::backdrop{background:#060708ba;backdrop-filter:blur(6px)}
+.mc-agreement form{margin:0;padding:24px;display:grid;gap:16px}
+.mc-agreement .mc-heading{display:flex;justify-content:space-between;align-items:center;margin:-5px -5px -9px 0}
+.mc-heading>span,.mc-target small{font:500 12px/1.5 Mono,monospace}
+.mc-heading>span{text-transform:uppercase;letter-spacing:.1em;color:var(--t-hot)}
+.mc-agreement button[data-mc-close]{background:transparent;border:0;font:400 25px/1 DM,sans-serif;width:38px;height:38px;min-height:38px;padding:0;color:#ccc;box-shadow:none}
+.mc-agreement h2{font:700 26px/1.15 Space,sans-serif;letter-spacing:-.045em;margin:0}
+.mc-target{display:flex;align-items:center;gap:13px;background:var(--t-base);border:1px solid var(--line);padding:13px 16px;border-radius:13px;overflow-wrap:anywhere}
+.mc-target strong,.mc-target small{display:block}
+.mc-target small{color:#bbb;margin-top:2px}
+.mc-cube{flex:none;width:12px;height:12px;background:var(--t-hot);border-radius:3px;box-shadow:0 0 0 5px color-mix(in srgb,var(--t-hot) 13%,transparent);margin:0 5px}
+.mc-agreement p,.mc-agreement .mc-choice{font:500 15px/1.5 DM,Arial,sans-serif;margin:0;color:#c1c3c7}
+.mc-agreement a.mc-link{color:var(--t-hot);font-size:14px;font-weight:700;justify-self:start;margin-top:-8px;text-decoration:underline;text-underline-offset:4px;padding:3px 0}
+.mc-agreement .mc-choice{display:flex;gap:12px;align-items:flex-start;color:#f8f7f5;cursor:pointer;padding:6px 0}
+.mc-choice input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--t-hot);margin:1px 0 0}
+.mc-agreement :focus-visible{outline:2px solid var(--t-hot);outline-offset:4px}
+.mc-agreement [data-mc-error]{color:#ffada3}
+.mc-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:flex-end;border-top:1px solid var(--line);padding-top:17px}
+.mc-buttons button{min-height:45px;padding:10px 16px;white-space:normal}
+.mc-buttons button:disabled{opacity:.5;cursor:not-allowed}
+body:has(.mc-agreement[open]){overflow:hidden}
+@media(max-width:480px){.mc-agreement form{padding:19px;gap:13px}.mc-agreement h2{font-size:23px}.mc-buttons button{flex-grow:1}}
+@media(prefers-reduced-motion:no-preference){.mc-agreement[open]{animation:mc-in .2s ease-out}@keyframes mc-in{from{opacity:0;transform:translateY(10px) scale(.98)}}}

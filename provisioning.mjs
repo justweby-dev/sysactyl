@@ -29,7 +29,7 @@ export function provisioning({db,get,run,all,tx,cfg,check,int,text,byId,fleet,ma
     try{environment=JSON.parse(text(p.environment,2,12000))}catch{}
     check(environment&&Object.getPrototypeOf(environment)===Object.prototype&&Object.entries(environment).every(([k,v])=>/^[A-Z][A-Z0-9_]*$/.test(k)&&typeof v==='string'&&v.length<=2048),'Enter a JSON object of variable names and string values.')
     c.wings={local,node:int(p.node),egg:int(p.egg),cpu:int(p.cpu,1,10000),name:text(p.name,1,60),image,startup,environment,
-     origin,enabled:p.enabled==='on',start:p.start==='on'}
+     origin,enabled:p.enabled==='on',start:p.start==='on',minecraft:p.minecraft==='on'}
    }
    run('INSERT OR REPLACE INTO config VALUES(1,?)',JSON.stringify(c))
  }

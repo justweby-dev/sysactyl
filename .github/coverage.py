@@ -39,7 +39,7 @@ counts=Counter(r['coverage'] for r in records)
 require(counts['consent-only']==16,'Unexpected license boundary')
 sha=os.environ['GITHUB_SHA']
 summary=['# Sysactyl egg checks','',f'Revision `{sha}`','',
-         '48 Docker runtime checks and 16 consent checks passed. No Minecraft game or commercial server files ran.',
+         '48 Docker runtime checks and 16 consent checks passed in this suite. For separate Minecraft runs, see MINECRAFT-TESTS.md.',
          'Test scripts, JARs and binaries verify the runtime and transport. They do not verify vendor game behavior.','',
          '| ID | Profile | Check | Image |','| ---: | --- | --- | --- |']
 for r in records:
