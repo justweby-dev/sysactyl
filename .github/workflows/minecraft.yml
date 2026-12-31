@@ -1,19 +1,24 @@
 name: Minecraft acceptance
 on:
-  push:
-    branches: [qa-sysactyl-102-20261231]
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: 'I agree to https://www.minecraft.net/eula for this test run'
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 jobs:
   minecraft:
-    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'ef6d4b2969ee3a45116aa9786f09340bb3890429' && github.event.head_commit.message == 'Run approved temporary game acceptance checks'
+    if: github.repository == 'justweby-dev/sysactyl' && github.ref == 'refs/heads/main' && inputs.accept == true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        profiles: ['craftbukkit', 'mohist', 'arclight', 'sponge', 'folia', 'leaf', 'pufferfish']
+        profiles: ['sponge', 'folia', 'leaf', 'pufferfish', 'mohist', 'arclight', 'craftbukkit', 'paper vanilla', 'fabric purpur', 'forge neo', 'spigot quilt', 'bedrock']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -34,7 +39,7 @@ jobs:
           sudo bash install.sh laboratory.example.com --public --proxy > /dev/null
       - name: Check actual worker and server protocol
         env:
-          SYSACTYL_ACCEPT_MINECRAFT_EULA: 'yes'
+          SYSACTYL_ACCEPT_MINECRAFT_EULA: ${{ inputs.accept && 'yes' || 'no' }}
           PROFILES: ${{ matrix.profiles }}
           NODE_PATH: ${{ runner.temp }}/client/node_modules
         run: |
