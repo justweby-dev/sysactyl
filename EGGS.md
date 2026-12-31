@@ -2,7 +2,7 @@
 
 Choose **Servers → Request server**. Search the game, select the node and review the minimum RAM, storage and protocols. An owner can use **Admin → Server eggs** to enable an egg, set its bandwidth limit and open a request with the egg selected.
 
-The 64 bundled profiles include 13 automatic setups and 51 upload-based profiles. Three optional runtimes start disabled. The minimums are provisioning limits, not performance estimates. Plan for additional disk and memory as worlds grow. Each protected server reserves a second disk of the same size for snapshots.
+The 64 bundled profiles include 13 automatic setups and 51 upload-based profiles. Four profiles start disabled, including Mohist. Existing hosts retain their own template settings. The minimums are provisioning limits, not performance estimates. Plan for additional disk and memory as worlds grow. Each protected server reserves a second disk of the same size for snapshots.
 
 **Auto** means the daemon starts the container after creating its files. Downloads can continue during first boot. Check the console for the game's ready message. **Upload** means the server stays stopped. Use Files or SFTP for the required assets, preserve Linux executable permissions and start it from Console. You are responsible for applicable licenses. No vendor credentials or commercial game binaries are included.
 
@@ -64,20 +64,22 @@ Every user sees the [Minecraft EULA](https://www.minecraft.net/en-us/eula) promp
 | --- | --- | --- | --- | --- |
 | Paper 1.21.4 · Default | Auto | 2 / 1 | TCP | Downloads a stable Paper build and checks its SHA-256 digest. |
 | Forge Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Forge Minecraft 1.20.1 at first start. Read the Minecraft EULA. |
-| Sponge (SpongeVanilla) · Default | Upload | 1 / 1 | TCP | Upload server.jar for Java 8 and configure TCP 25565. |
+| Sponge (SpongeVanilla) · Default | Upload | 3 / 3 | TCP | Upload the Java 21 SpongeVanilla universal JAR as server.jar and configure TCP 25565. |
 | Vanilla Minecraft · Default | Auto | 2 / 3 | TCP | Downloads Vanilla Minecraft 1.21.4 at first start. Read the Minecraft EULA. |
 | Purpur | Auto | 2 / 3 | TCP | Downloads Purpur 1.21.4 at first start. Read the Minecraft EULA. |
 | Fabric | Auto | 2 / 3 | TCP | Downloads Fabric 1.21.4 at first start. Read the Minecraft EULA. |
 | NeoForge | Auto | 2 / 3 | TCP | Downloads NeoForge 1.21.4 at first start. Read the Minecraft EULA. |
 | Spigot | Auto | 2 / 3 | TCP | Downloads Spigot 1.20.4 at first start. Read the Minecraft EULA. |
 | Quilt | Auto | 2 / 3 | TCP | Downloads Quilt 1.20.1 at first start. Read the Minecraft EULA. |
-| Folia | Upload | 2 / 1 | TCP | Upload folia.jar for Java 21 and configure TCP 25565. |
-| Pufferfish | Upload | 2 / 1 | TCP | Upload pufferfish.jar for Java 21 and configure TCP 25565. |
-| Leaf | Upload | 2 / 1 | TCP | Upload leaf.jar for Java 21 and configure TCP 25565. |
-| Mohist | Upload | 2 / 1 | TCP | Upload mohist.jar for Java 17 and configure TCP 25565. |
-| Arclight | Upload | 2 / 1 | TCP | Upload arclight.jar for Java 17 and configure TCP 25565. |
-| CraftBukkit | Upload | 2 / 1 | TCP | Upload craftbukkit.jar for Java 17 and configure TCP 25565. |
+| Folia | Upload | 3 / 3 | TCP | Upload folia.jar for Java 21 and configure TCP 25565. |
+| Pufferfish | Upload | 3 / 3 | TCP | Upload pufferfish.jar for Java 21 and configure TCP 25565. |
+| Leaf | Upload | 3 / 3 | TCP | Upload leaf.jar for Java 21 and configure TCP 25565. |
+| Mohist · Disabled | Upload | 3 / 4 | TCP | Retired upstream. Keep disabled on public hosts. The isolated test used mohist.jar on Java 17. |
+| Arclight | Upload | 3 / 4 | TCP | Upload arclight.jar for Java 17 and configure TCP 25565. |
+| CraftBukkit | Upload | 3 / 3 | TCP | Upload craftbukkit.jar for Java 17 and configure TCP 25565. |
 | Minecraft Bedrock · NetherNet | Auto | 2 / 4 | TCP + UDP | Allow both protocols on one assigned port. For NAT use the reachable IPv4 address as the allocation alias. See [migration steps](OPERATIONS.md#upgrading-minecraft-hosts-to-101). |
+
+See [Preparing an upload](GUIDE.md#preparing-a-minecraft-upload) for the build tool and SFTP steps. The [game report](MINECRAFT-TESTS.md) lists the exact builds and resources tested.
 
 ## Minecraft proxies
 

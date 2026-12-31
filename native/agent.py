@@ -55,7 +55,12 @@ def validate(s):
     if s.get('runtime')=='kit':
         kit=KITS.get(s.get('kit'))
         check(kit and s['entry']==kit['entry'] and s['inside']==kit['inside'],'Invalid egg definition')
-        check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'])
+        # A changed catalog floor must never prevent an owner from stopping,
+        # backing up, or deleting an existing lower-capacity deployment.
+        if kit.get('eula') and not kit.get('auto'):
+            check(s['ram']>=(1 if s['kit']=='sponge' else 2) and s['disk']>=1)
+        else:
+            check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'])
         check(not kit.get('eula') or s.get('eula') is True,'Confirm the Minecraft EULA first')
         check(s.get('extra')==[s['port']+i for i in range(1,len(kit['ports']))])
     else:
@@ -176,21 +181,70 @@ def launch(s):
         argv=['python3','-u',s['entry']]
     else:
         argv=['java','-Xms128M',f"-Xmx{args['heap']}M",'-jar',s['entry'],'nogui']
+    if s.get('kit') in ('sponge','folia','leaf','pufferfish','mohist','arclight','craftbukkit'):
+        # Keep /tmp non-executable. Extract the Java runtime's native libraries on the
+        # same quota-controlled data volume that already runs tenant programs.
+        flags+=['--env','JAVA_TOOL_OPTIONS=-Djna.tmpdir=/data']
     return inside,flags,argv
 
 
-def container_args(name,s,image):
+def container_config(name,s,image):
+    # The CLI's interactive create selects StdinOnce. The Engine API lets us
+    # retain stdin across attaches and inspect the sandbox before first boot.
     inside,flags,command=launch(s)
-    restart=('on-failure:5' if PROTECTED else 'unless-stopped') if s.get('restart') is True else 'no'
-    sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
-    runtime_flags=['--runtime=runsc'] if sandbox else []
-    return ['create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
-           *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
-           '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
-           '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
-           '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),
-           '--mount',mount(name,s,'data','/data'),'--stop-timeout=35',
-           *flags,image,*command]
+    env={'HOME':'/data','PORT':str(inside),'SERVER_PORT':str(inside)}
+    bindings={}
+    config={'Image':image,'OpenStdin':True,'StdinOnce':False,'AttachStdin':False,
+            'User':'1000:1000','WorkingDir':'/data','StopTimeout':35,
+            'Labels':{TAG:s['key'],TAG+'.spec':json.dumps(s,sort_keys=True)}}
+    if command:
+        config['Cmd']=command
+    for option,value in zip(flags[::2],flags[1::2],strict=True):
+        if option=='--publish':
+            ip,port,dst=value.split(':')
+            bindings[dst]=[dict(HostIp=ip,HostPort=port)]
+        elif option=='--env':
+            key,value=value.split('=',1)
+            env[key]=value
+        elif option=='--entrypoint':
+            config['Entrypoint']=[value]
+        else:
+            raise Problem('Unrecognized launch option')
+    restart={'Name':'no'}
+    if s.get('restart') is True:
+        restart={'Name':'on-failure','MaximumRetryCount':5} if PROTECTED else {'Name':'unless-stopped'}
+    storage={'Type':'volume','Source':name+'-data','Target':'/data'}
+    if PROTECTED:
+        storage={'Type':'bind','Source':host.source(s,'data'),'Target':'/data','BindOptions':{'Propagation':'rprivate'}}
+    h={'Init':True,'NetworkMode':name,'RestartPolicy':restart,'ReadonlyRootfs':True,
+       'SecurityOpt':['no-new-privileges:true'],'CapDrop':['ALL'],'Mounts':[storage],
+       'Tmpfs':{'/tmp':'rw,nosuid,nodev,size=128m,mode=1777'},'PortBindings':bindings,
+       'LogConfig':{'Type':'local','Config':{'max-size':'8m','max-file':'2'}},
+       'PidsLimit':256,'Memory':s['ram']*1024**3,'MemorySwap':s['ram']*1024**3,
+       'NanoCpus':s['cpu']*10**7}
+    if PROTECTED:
+        h['Dns']=['1.1.1.1','1.0.0.1']
+        if (host.ROOT/'require-runsc').exists():
+            h['Runtime']='runsc'
+    config.update(HostConfig=h,ExposedPorts={dst:{} for dst in bindings},Env=[k+'='+v for k,v in env.items()])
+    return config
+
+
+def create_stopped(name,config):
+    check(re.fullmatch(r'(sysactyl-n|sx-check)-[0-9a-f]{32}',name),'Invalid deployment name')
+    engine=Engine('localhost')
+    try:
+        engine.request('POST','/containers/create?name='+name,body=json.dumps(config).encode(),
+                       headers={'Content-Type':'application/json'})
+        reply=engine.getresponse()
+        payload=json.loads(reply.read(65536))
+        if reply.status!=201:
+            # Do not echo daemon data, mount paths or environment values.
+            raise Problem('Container creation failed. Inspect the Docker service. HTTP '+str(reply.status))
+        check(re.fullmatch('[a-f0-9]{64}',payload.get('Id','')),'Missing container identity')
+        return payload['Id']
+    finally:
+        engine.close()
 
 
 def checked_image(raw):
@@ -253,6 +307,9 @@ def create(name, s):
         if PROTECTED and (host.ROOT/'require-runsc').exists():
             check(prior['HostConfig']['Runtime']=='runsc','This container requires a sandbox migration.')
         return prior
+    if s['runtime']=='kit' and s.get('migrated') is not True:
+        kit=KITS[s['kit']]
+        check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'],'Update the request to match the current egg minimums')
     image=KITS[s['kit']]['image'] if s['runtime']=='kit' else RUNTIMES[s['runtime']][0]
     raw=docker('image','inspect',image,missing=True)
     if raw is None:
@@ -272,8 +329,11 @@ def create(name, s):
     verify_network(name,s)
     if not (PROTECTED and s.get('migrated') is True):
         disk(name,s,'seed')
-    docker(*container_args(name,s,image))
-    return inspect('container',name,key)
+    created=create_stopped(name,container_config(name,s,image))
+    c=inspect('container',name,key)
+    check(c and c['Id']==created and c['Config']['OpenStdin'] and not c['Config']['StdinOnce'],
+          'Console requires persistent input')
+    return c
 
 
 class Engine(http.client.HTTPConnection):
@@ -322,6 +382,19 @@ def send(c,line):
         sock.shutdown(socket.SHUT_WR)
         time.sleep(.12)
     return {'message':'Sent to server input'}
+
+
+def finish_world(c,s):
+    # CraftBukkit may exit on TERM before its first level.dat is written.
+    # Let its own stop command finish, then enforce the Docker power action.
+    # Avoid a restart race on legacy hosts with an always-on restart policy.
+    if s.get('kit')!='craftbukkit' or not c['State']['Running']:
+        return
+    if c['HostConfig']['RestartPolicy']['Name'] not in ('no','on-failure'):
+        return
+    with contextlib.suppress(Problem,OSError):
+        send(c,'stop')
+        docker('wait',c['Id'],timeout=20)
 
 
 def transfer(name,s,op,a):
@@ -406,7 +479,7 @@ def operation(s,op,a):
             check(PROTECTED,'Host verification requires a protected deployment.')
             verify_network(name,s)
             verify_tenant(name,s,c)
-            return {'verified':True,'running':active}
+            return {'verified':True,'running':active,'consolePersistent':bool(c['Config'].get('OpenStdin') and not c['Config'].get('StdinOnce'))}
         if op=='traffic':
             check(PROTECTED,'Traffic limits require a protected host.')
             return host.traffic(s)
@@ -439,6 +512,8 @@ def operation(s,op,a):
                 verify_tenant(name,s,c)
                 check(disk(name,s,'disk')['disk'] < s['disk']*1024**3,'Storage limit reached')
             if op=='restart' or active!=(op=='start'):
+                if op in ('stop','restart'):
+                    finish_world(c,s)
                 docker(op,c['Id'],timeout=70)
             if PROTECTED and op in ('start','restart'):
                 host.mark(s,True)

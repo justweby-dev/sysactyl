@@ -1,4 +1,4 @@
-# Sysactyl 1.0.1 · security review and test scope
+# Sysactyl 1.0.2 · security review and test scope
 
 Review date 2026-12-31. This is a first-party source and configuration review with automated regression tests. The public repository contains the changes and the checks that exercise them. No customer infrastructure, private game builds or production credentials were used.
 
@@ -12,6 +12,8 @@ The supported core is a self-hosted panel and protected Linux worker on dedicate
 
 | Area | What changed | Regression evidence |
 | --- | --- | --- |
+| Panel and backup verification | Check the live panel user, device access, capabilities, resource limits, local port, mounts, log policy, secret file permissions and login headers. Decompress the newest backup into a private temporary directory and check the owner, SQLite integrity and foreign keys. | [Operator audit](native/audit.py), negative configuration fixtures and the protected installer test |
+| Console lifecycle | Use explicit Docker Engine creation settings for persistent input. Check the returned container identity before start. Warn about old console settings during verification. Let CraftBukkit finish saving before enforcing a manual stop or restart. | Three sequential Node commands in the installer test and [Minecraft lifecycle checks](MINECRAFT-TESTS.md) |
 | Minecraft consent | Require a fresh session-bound decision for each request, approval, deployment retry and interactive power-on. Reject bearer starts and discard the one-use value before dispatch. | Browser checks for 16 profiles and custom Java, cross-account and replay checks, optional external plan fixture and [live game tests](MINECRAFT-TESTS.md) |
 | Container settings | Check the effective user, capabilities, read-only root, process, CPU and memory limits, log rotation, temporary storage, network, published ports and tenant mount before deployment or a requested start. A mismatch blocks startup. Stop and removal remain available. | Synthetic policy records in [controls.test.py](native/controls.test.py) and live container inspection in [check-eggs.py](.github/check-eggs.py) |
 | Storage | Reject images declaring volumes outside the metered data path. Resolve each local image to its ID before creating the container. Require existing validated storage for migrated deployments. | Image-policy tests, live quota exhaustion and offline conversion in [native.test.mjs](native.test.mjs) |
@@ -32,7 +34,22 @@ Open the [workflow run for the revision](https://github.com/justweby-dev/sysacty
 | Two Linux hosts | Install the panel on a hosted Ubuntu VM and a worker on a second Ubuntu VM with a private link, independent boot ID and separate Docker engine. Exercise mutual TLS, placement, HTTP, traffic, metrics, console, files, restore, maintenance, disconnection, reconnection and deletion. Both VMs share a physical failure domain. |
 | Short load checks | 1,536 authenticated page reads with 24 concurrent clients plus requests to two active services. Measure again on the actual CPU, disk and Internet connection. |
 | Browser | Desktop and mobile layout, filters, exports and consent prompts. Review the screenshot artifact for the exact build. |
-| Integrations | Paper plugin compilation, test provider responses and callback handling. Live player joins, payouts, DNS and service credentials are outside this environment. |
+| Integrations | Paper plugin compilation, test provider responses and callback handling. Microsoft authentication, actual provider payouts, customer DNS and production service credentials remain untested. |
+
+### Panel load
+
+The [first five-minute run](https://github.com/justweby-dev/sysactyl/actions/runs/52962339234/job/163977982795) used a fresh protected panel, Cloud, two real Node services and an HTTPS proxy on loopback. The runner exposed 4 CPUs and 15,984 MiB of RAM. The panel had a 768 MiB memory limit and peaked at 48 MiB in that run. This is a bounded workload of about ten requests per second on average. It includes a simultaneous visit from all 50 accounts every minute.
+
+| Request group | Count | Median | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| All requests | 3,000 | 2 ms | 66 ms | 110 ms |
+| Authenticated pages | 2,822 | 2 ms | 63 ms | 87 ms |
+| Cart, checkout and ticket writes | 150 | 3 ms | 4 ms | 7 ms |
+| Live metrics | 28 | 1,034 ms | 1,937 ms | 1,939 ms |
+
+All responses met the status and identity checks. Each of 50 customers received one order, one ledger debit and one ticket. Each account had 900 credits and 6 GiB of disk entitlement after checkout. There were no leftover cart entries or SQLite integrity errors.
+
+The [load job](.github/load-lab.mjs) repeats this workload for the release and exports **Sysactyl-Load.json** with its exact commit and timings. It uses pre-created sessions and excludes login, MFA, email, external providers and WAN latency. The test budget is under 1 second at p95 for pages and writes and under 8 seconds for live metrics. Each request has a 10-second inactivity timeout. No sustained capacity limit can be inferred from the result. Test peak concurrency, game load, downtime and the real proxy on representative staging hosts before opening registration.
 
 ### All 64 catalog profiles
 
@@ -66,7 +83,7 @@ On an installed host, finish staff MFA enrollment, then use the verification com
 ```bash
 cd /var/www/sysactyl
 sudo bash manage.sh backup
-sudo bash manage.sh verify
+sudo bash manage.sh audit
 ```
 
 ## Remaining operational risks

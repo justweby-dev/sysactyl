@@ -82,7 +82,7 @@ class PaperRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def paper(version):
-    headers = {'User-Agent': 'Sysactyl/1.0.1 (https://github.com/justweby-dev/sysactyl)'}
+    headers = {'User-Agent': 'Sysactyl/1.0.2 (https://github.com/justweby-dev/sysactyl)'}
     def fetch(url, limit):
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),PaperRedirect())
         with opener.open(urllib.request.Request(paper_source(url),headers=headers),timeout=50) as res:

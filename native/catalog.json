@@ -48,7 +48,7 @@
   "sponge": {
     "nest": "Minecraft",
     "name": "Sponge (SpongeVanilla)",
-    "image": "eclipse-temurin:8-jre",
+    "image": "eclipse-temurin:21-jre",
     "cmd": [
       "java",
       "-Xms128M",
@@ -59,12 +59,12 @@
     ],
     "inside": 25565,
     "entry": "server.jar",
-    "tip": "Upload server.jar for Java 8 and configure TCP 25565.",
+    "tip": "Use the SpongeVanilla universal server.jar on Java 21. See the approved build guide.",
     "ports": [
       "tcp"
     ],
-    "ram": 1,
-    "disk": 1,
+    "ram": 3,
+    "disk": 3,
     "eula": true,
     "upstream": true
   },
@@ -576,8 +576,8 @@
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
+    "ram": 3,
+    "disk": 3,
     "eula": true
   },
   "pufferfish": {
@@ -598,8 +598,8 @@
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
+    "ram": 3,
+    "disk": 3,
     "eula": true
   },
   "leaf": {
@@ -620,8 +620,8 @@
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
+    "ram": 3,
+    "disk": 3,
     "eula": true
   },
   "mohist": {
@@ -638,13 +638,14 @@
     ],
     "inside": 25565,
     "entry": "mohist.jar",
-    "tip": "Upload mohist.jar for Java 17 and configure TCP 25565.",
+    "tip": "Retired upstream. Keep disabled for public hosting. Isolated compatibility checks only.",
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
-    "eula": true
+    "ram": 3,
+    "disk": 4,
+    "eula": true,
+    "hidden": true
   },
   "arclight": {
     "nest": "Minecraft",
@@ -664,8 +665,8 @@
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
+    "ram": 3,
+    "disk": 4,
     "eula": true
   },
   "craftbukkit": {
@@ -686,8 +687,8 @@
     "ports": [
       "tcp"
     ],
-    "ram": 2,
-    "disk": 1,
+    "ram": 3,
+    "disk": 3,
     "eula": true
   },
   "velocity": {

@@ -40,6 +40,7 @@ for(const job of active){
    }
    const result=await send(socket,'verify',spec,{})
    check(result.verified===true,'Server #'+job.sid+' needs isolation verification.')
+   if(result.consolePersistent===false)console.warn('  Warning · Server #'+job.sid+' has a legacy console. See OPERATIONS.md before recreating it.')
    check(job.phase!=='Suspended'||!result.running,'Suspended server #'+job.sid+' is still running.')
  }catch{
    check(false,'Cannot verify server #'+job.sid+'. Check connectivity, worker version, storage and isolation settings.')

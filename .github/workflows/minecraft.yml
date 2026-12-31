@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        profiles: ['paper sponge', 'vanilla folia', 'fabric leaf', 'purpur pufferfish', 'forge mohist', 'neo arclight', 'spigot craftbukkit', 'quilt', 'bedrock']
+        profiles: ['sponge', 'folia', 'leaf', 'pufferfish', 'mohist', 'arclight', 'craftbukkit', 'paper vanilla', 'fabric purpur', 'forge neo', 'spigot quilt', 'bedrock']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
+      - name: Install test client only on disposable runners
+        if: ${{ !contains(matrix.profiles, ' ') && matrix.profiles != 'bedrock' }}
+        run: npm install --prefix "$RUNNER_TEMP/client" --ignore-scripts --no-save --no-audit --no-fund mineflayer@4.39.1
       - name: Install on an ephemeral host
         run: |
           set -euo pipefail
@@ -38,6 +41,7 @@ jobs:
         env:
           SYSACTYL_ACCEPT_MINECRAFT_EULA: ${{ inputs.accept && 'yes' || 'no' }}
           PROFILES: ${{ matrix.profiles }}
+          NODE_PATH: ${{ runner.temp }}/client/node_modules
         run: |
           read -r -a group <<< "$PROFILES"
           python3 .github/minecraft-live.py "${group[@]}"

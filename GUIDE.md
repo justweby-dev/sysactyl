@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 1.0.1 hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 1.0.2 hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -371,6 +371,22 @@ Protected mode gives each server separate fixed-size data and backup filesystems
 The root host service manages Docker and a dedicated nftables table. Containers share the host kernel. Tenant connections to local services and private networks are restricted. Outbound public HTTP, HTTPS and selected DNS are permitted. Verify that each workload works under this policy. Use separate machines for workloads needing stronger isolation.
 
 Run bash manage.sh verify before approving customer deployments. Check firewall rules, off-host recovery, external monitoring and abuse controls separately. See SECURITY.md in the repository. No independent audit has been completed.
+
+### Preparing a Minecraft upload
+
+For a compatibility check, use an ordinary account in a clean Linux checkout, separate from the panel and its secrets. You need Python 3.10 or newer. CraftBukkit additionally needs a JDK 17 installation and Git. Review the applicable upstream terms and the [tested versions](MINECRAFT-TESTS.md) first.
+
+```bash
+mkdir -m 700 "$HOME/sysactyl-builds"
+python3 tools/minecraft_build.py folia "$HOME/sysactyl-builds"
+```
+
+1. Choose `folia`, `leaf`, `pufferfish`, `sponge`, `arclight` or `craftbukkit`. The tool checks the pinned download and writes the expected name into an existing directory. For CraftBukkit the pinned download is BuildTools. It compiles a private copy locally. Keep generated JARs private. A changed publisher checksum or an existing output file stops the tool.
+2. Request the matching egg. The lab used 4 GiB RAM and 5 GiB disk per deployment. Budget more for active worlds, players and mods. Use SFTP to transfer the JAR to the root of the stopped server. Check the filename under Startup and close SFTP.
+3. Start from Console and read the agreement. Wait for the ready message, then send `list`. Join from a licensed client over your actual game address. Check `list` again, make a world change, leave and restart. Reconnect and verify the change. Always keep account verification enabled on a publicly accessible game.
+4. Stop the server, snapshot it and test restoration on an isolated copy. Confirm current upstream support and security updates before rollout. The tool reproduces the tested versions. It does not track upstream updates.
+
+Mohist is retired and disabled on fresh installs. The compatibility lab tests it on an isolated machine. Review the setting under Admin → Server eggs when upgrading an existing installation.
 
 ## 20 · Choose Cloud and upgrade safely
 
