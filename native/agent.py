@@ -55,7 +55,12 @@ def validate(s):
     if s.get('runtime')=='kit':
         kit=KITS.get(s.get('kit'))
         check(kit and s['entry']==kit['entry'] and s['inside']==kit['inside'],'Invalid egg definition')
-        check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'])
+        # A changed catalog floor must never prevent an owner from stopping,
+        # backing up, or deleting an existing lower-capacity deployment.
+        if kit.get('eula') and not kit.get('auto'):
+            check(s['ram']>=(1 if s['kit']=='sponge' else 2) and s['disk']>=1)
+        else:
+            check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'])
         check(not kit.get('eula') or s.get('eula') is True,'Confirm the Minecraft EULA first')
         check(s.get('extra')==[s['port']+i for i in range(1,len(kit['ports']))])
     else:
@@ -302,6 +307,9 @@ def create(name, s):
         if PROTECTED and (host.ROOT/'require-runsc').exists():
             check(prior['HostConfig']['Runtime']=='runsc','This container requires a sandbox migration.')
         return prior
+    if s['runtime']=='kit' and s.get('migrated') is not True:
+        kit=KITS[s['kit']]
+        check(s['ram']>=kit['ram'] and s['disk']>=kit['disk'],'Update the request to match the current egg minimums')
     image=KITS[s['kit']]['image'] if s['runtime']=='kit' else RUNTIMES[s['runtime']][0]
     raw=docker('image','inspect',image,missing=True)
     if raw is None:
@@ -458,7 +466,7 @@ def operation(s,op,a):
             check(PROTECTED,'Host verification requires a protected deployment.')
             verify_network(name,s)
             verify_tenant(name,s,c)
-            return {'verified':True,'running':active}
+            return {'verified':True,'running':active,'consolePersistent':bool(c['Config'].get('OpenStdin') and not c['Config'].get('StdinOnce'))}
         if op=='traffic':
             check(PROTECTED,'Traffic limits require a protected host.')
             return host.traffic(s)

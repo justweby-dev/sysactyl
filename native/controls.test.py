@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import agent
+import audit
 import disk
 import peers
 
@@ -50,6 +51,42 @@ class PolicyTests(unittest.TestCase):
         self.assertIn('TRANSPORT=raknet',legacy)
         self.assertIn('0.0.0.0:28111:19132/udp',legacy)
         self.assertNotIn('0.0.0.0:28111:19132/tcp',legacy)
+
+    def test_container_creation(self):
+        config=agent.container_config(self.name,self.s,'sha256:'+'1'*64)
+        self.assertTrue(config['OpenStdin'])
+        self.assertFalse(config['StdinOnce'])
+        self.assertFalse(config['AttachStdin'])
+        self.assertEqual(config['Cmd'],['node','--','index.js'])
+        self.assertEqual(config['ExposedPorts'],{'3000/tcp':{}})
+        h=config['HostConfig']
+        for key in ['NetworkMode','CapDrop','SecurityOpt','Tmpfs','Memory','MemorySwap','NanoCpus',
+                    'LogConfig','PidsLimit','PortBindings','ReadonlyRootfs']:
+            self.assertEqual(h[key],self.c['HostConfig'][key])
+        old=dict(self.s,runtime='kit',kit='sponge',entry='server.jar',extra=[],inside=25565,eula=True)
+        agent.validate(old)
+        with self.assertRaises(agent.Problem):
+            agent.validate(dict(old,eula=False))
+
+    def test_panel_audit(self):
+        c=deepcopy(self.c)
+        c['Config']['User']='node'
+        c['State']={'Running':True}
+        h=c['HostConfig']
+        h.update(Privileged=False,PublishAllPorts=False,PidsLimit=160,Memory=768*1024**2,
+                 PortBindings={'3030/tcp':[{'HostIp':'127.0.0.1','HostPort':'3030'}]})
+        h['LogConfig']['Config']['max-file']='3'
+        c['Mounts']=[dict(Type='volume',Destination='/app/data',RW=True),
+                     dict(Type='bind',Destination='/run/sysactyl',RW=False,Source='/var/lib/sysactyl-host/ipc')]
+        self.assertTrue(audit.service_policy(c))
+        for field,value in [('Privileged',True),('Memory',0),('PidsLimit',0),('NetworkMode','host'),
+                            ('PortBindings',{}),('CapAdd',['SYS_ADMIN']),('PublishAllPorts',True),
+                            ('SecurityOpt',[]),('ReadonlyRootfs',False),('LogConfig',{})]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                audit.service_policy(dict(c,HostConfig={**h,field:value}))
+        c['Mounts'][1]['RW']=True
+        with self.assertRaises(ValueError):
+            audit.service_policy(c)
 
     def test_effective_runtime_configuration(self):
         self.verify(self.c)

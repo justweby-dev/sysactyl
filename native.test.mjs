@@ -116,10 +116,15 @@ test('Native queue, optional Cloud, isolated server controls, token scopes and c
  }
  const consent=profiles.map((p,i)=>p.requirements.acceptEula?i+1:null).filter(Boolean)
  assert.equal(consent.length,16)
+ const retired=profiles.findIndex(p=>p.profile==='mohist')+1
+ assert.ok(retired)
+ assert.doesNotMatch(await b.send('/request'),/>Mohist<\/option>/)
+ await o.act({do:'template',id:retired})
  for(const template of consent){
    const response=await b.act({...request,template},400)
    assert.match(response,/accept the Minecraft EULA/)
  }
+ await o.act({do:'template',id:retired})
  assert.ok(!calls.some(([op])=>op==='deploy'))
  assert.equal(profiles.filter(t=>t.standard).length,14)
  assert.equal(profiles.filter(t=>t.setup==='automatic').length,13)
@@ -366,7 +371,9 @@ test('Installer · kernel ENOSPC in a live tenant, restart, snapshots, curl and 
   }
   run('sudo','-n','systemctl','start','sysactyl-backup.service')
   assert.equal(run('sudo','-n','systemctl','is-active','sysactyl-backup.timer').trim(),'active')
-  assert.match(run('bash','manage.sh','verify','--local'),/Database integrity, staff enrollment/)
+  const audit=run('bash','manage.sh','audit','--local')
+  assert.match(audit,/Database integrity, staff enrollment/)
+  assert.match(audit,/Latest local backup opened separately/)
   const recovered=run('sudo','-n','python3','-c',`
 import gzip,pathlib,sqlite3
 source=sorted(pathlib.Path('/var/backups/sysactyl').glob('panel-*.sqlite.gz'))[-1]
@@ -411,6 +418,12 @@ print('verified')`)
     assert.equal(result.trim(),'blocked')
   }finally{isolated.close()}
   await until(async()=>{try{return (await (await fetch('http://127.0.0.1:'+inspect.NetworkSettings.Ports['3000/tcp'][0].HostPort)).text()).includes('Server online')}catch{return false}})
+  assert.equal(inspect.Config.StdinOnce,false)
+  assert.equal(inspect.Config.OpenStdin,true)
+  for(const count of [1,2,3]){
+    await owner.node('command',{line:'status'})
+    await until(async()=>((await owner.node('logs')).text.match(/Online for /g)||[]).length===count)
+  }
   let bounds
   try{bounds=run('docker','exec',container,'node','-e',`
     const fs=require('node:fs'),block=Buffer.alloc(4*1024*1024,42)

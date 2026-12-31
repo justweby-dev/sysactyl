@@ -66,6 +66,15 @@ async function checkCatalog(){
      await page.goto(url+route)
      await capture(name)
    }
+   // The retired upload profile starts disabled on a new host. Enable only in this disposable UI test.
+   await page.goto(url+'/request')
+   assert.equal(await page.locator('[data-egg-selector] option').count(),60)
+   assert.equal(await page.locator('[data-egg-selector] option').filter({hasText:'Mohist'}).count(),0)
+   await page.goto(url+'/templates?q=Mohist')
+   await page.locator('main a[href^="/templates/"]').first().click()
+   await page.getByRole('button',{name:'Enable',exact:true}).click()
+   await page.waitForURL(url+'/templates')
+   await page.goto(url+'/templates/3')
    console.log('Checking Paper deployment link')
    await page.locator('main a[href="/request?egg=3"]').click()
    await page.waitForURL(url+'/request?egg=3')
