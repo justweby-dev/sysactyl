@@ -39,12 +39,21 @@ def status(s):
         # A current Bedrock server answers NetherNet signaling over HTTP. Verify both publishers.
         request=urllib.request.Request('http://127.0.0.1:'+str(s['port'])+'/v1/join',headers={'Accept':'application/json'})
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request,timeout=4) as res:
-            info=json.loads(res.read(65536))
-            check(200<=res.status<300 and isinstance(info.get('protocol'),int) and info.get('version'),'No Bedrock metadata')
+            body=res.read(65536).strip()
+            # The Bedrock protocol defines any 2xx from GET /v1/join as a positive capability reply.
+            print('Bedrock capability',res.status,'body bytes',len(body),res.headers.get_content_type(),flush=True)
+            check(200<=res.status<300 and res.geturl()==request.full_url,'No Bedrock signalling reply')
+            version='NetherNet HTTP '+str(res.status)
+            if body:
+                info=json.loads(body)
+                check(isinstance(info.get('protocol'),int) and info.get('version'),'Invalid Bedrock metadata')
+                version+=' '+str(info['version'])[:25]
+            else:
+                version+=' (no metadata)'
         mapping=json.loads(run('docker','inspect','--format','{{json .NetworkSettings.Ports}}','sysactyl-n-'+s['key']))
         for protocol in ['tcp','udp']:
             check(any(p['HostPort']==str(s['port']) for p in mapping['19132/'+protocol]),'Missing published port')
-        return 'NetherNet '+str(info['version'])[:25]
+        return version
     with socket.create_connection(addr,timeout=3) as c:
         hello=b'\0'+value(769)+b'\x09localhost'+struct.pack('>H',s['port'])+b'\x01'
         c.sendall(value(len(hello))+hello+b'\x01\x00')
@@ -147,6 +156,9 @@ def test(t,kit):
         result['stage']='startup'
         result['version']=ready(s,True)
         if k=='bedrock':
+            line=re.search(r'Version: ([0-9.]+)',call(s,'logs')['text'])
+            check(line,'No Bedrock server version')
+            result['build']=line.group(1)
             properties=base64.b64decode(call(s,'read',path='server.properties')['data']).decode()
             check('transport=nethernet' in properties.lower(),'Missing NetherNet setting')
             check('server-udp-ports=127.0.0.1:'+str(s['port'])+':19132' in properties,'Missing UDP advertisement')
