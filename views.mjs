@@ -1,4 +1,4 @@
-import {nativeTabs,runtimeTypes,kits,isDefaultEgg,minecraftServer} from './native.mjs'
+import {nativeTabs,runtimeTypes,kits,isDefaultEgg,minecraftJob,minecraftServer,customJar,externalMinecraft} from './native.mjs'
 import {pic,quotas,blank,navigation,adminPages,charts,detailKeys,tabs,serverTiles} from './workspace.mjs'
 import {readFileSync} from 'node:fs'
 import {Legal,Players} from './features.mjs'
@@ -84,12 +84,14 @@ const minecraftAgreement=`<dialog class="mc-agreement" aria-labelledby="mc-title
   <div class="mc-buttons"><button type="button" data-mc-cancel>Cancel</button><button type="submit" class="primary" data-mc-submit disabled>Continue</button></div>
  </form>
 </dialog>`
+const deployedKit=s=>s?.kit==='bedrock'&&!s.nethernet?
+ {...kits.bedrock,name:'Minecraft Bedrock · RakNet',ports:['udp'],tip:'Legacy UDP deployment. Back up the world before moving to a new NetherNet server.'}:kits[s?.kit]
 const transport=p=>p==='both'?'TCP + UDP':(p||'tcp').toUpperCase()
 function serverTools(tab,v,j,endpoint,own){
- const spec=JSON.parse(j.spec),definition=kits[spec.kit]
+ const spec=JSON.parse(j.spec),definition=deployedKit(spec),mc=minecraftJob(j,spec)
  const buttons=(...actions)=>up(...actions.map(([op,label,cls])=>`<button type="button" class="${cls||''}" data-operation="${op}">${label}</button>`))
  const info=`<p data-feedback role="status" hidden></p>`
- const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}" ${minecraftServer(spec)?'data-minecraft="'+esc(v.name)+'" data-mc-profile="'+esc(v.game)+'"':''}>${info}${html}</div>`
+ const shell=html=>`<div class="native-tools" data-native="${v.id}" data-tool="${tab}" ${mc?'data-minecraft="'+esc(v.name)+'" data-mc-profile="'+esc(v.game)+'"':''}>${info}${html}</div>`
  if(tab==='console')return shell(`<section class="console-card">
    <div class="native-head"><h2>Console</h2><em data-power>Connecting…</em></div>
    ${buttons(['start','Start','primary'],['restart','Restart'],['stop','Stop'],['kill','Kill','alert'])}
@@ -107,9 +109,9 @@ function serverTools(tab,v,j,endpoint,own){
  if(tab==='sftp')return shell(box('Temporary SFTP',empty('Paste an Ed25519 public key. Never paste a private key. The session expires after 30 minutes. Verify the server fingerprint in your file client.')+
    `<div data-ssh></div><form data-key><label>Public key<input name="publicKey" required placeholder="ssh-ed25519 …" maxlength="1024"></label><button class="primary">Open SFTP</button></form>`+
    row('Host',endpoint.split(':')[0])+row('Username','player')+row('Directory','/data')+buttons(['sftpClose','Close SFTP'],['reload','Refresh'])))
- if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days. '+(minecraftServer(spec)?'Minecraft keys allow metrics and stop. Confirm each start or restart in the console.':'Keys allow metrics, start, stop and restart for this server.'))+
+ if(tab==='api')return shell(box('Server API',empty('Only the assigned user can generate a key. Each new key replaces the previous one. Keys expire after 30 days. '+(mc?'Minecraft keys allow metrics and stop. Confirm each start or restart in the console.':'Keys allow metrics, start, stop and restart for this server.'))+
    (own?buttons(['issue','Generate key','primary'],['revoke','Revoke key']):'')+
-   `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. ${minecraftServer(spec)?'Replace metrics with stop to stop this server.':'Replace metrics with start, stop or restart for power actions.'}</small>`))
+   `<pre hidden data-token></pre><code>POST /api/native/${v.id}/metrics</code><small>Use Authorization Bearer with your key and an empty JSON object as the request body. ${mc?'Replace metrics with stop to stop this server.':'Replace metrics with start, stop or restart for power actions.'}</small>`))
  return shell(pair(box('Startup',row('Runtime',definition?.name||runtimeTypes[spec.runtime])+(definition?empty(definition.tip):'')+row('Entry file',spec.entry)+row('Container port',String(definition?.dynamic?spec.port:spec.inside))+
    row('Restart policy',spec.restart?(spec.guarded?'Resume on boot · up to 5 failure retries':'Unless stopped'):'Manual')+(spec.runtime==='jar'?empty('Upload the JAR through Files or SFTP, then start the server.'):'')+
    link('/servers/'+v.id+'/files','Open files')),box('Limits',row('CPU',spec.cpu+'%')+(spec.guarded?row('Bandwidth',(spec.mbps||100)+' Mbps per direction'):'')+row('Memory',spec.ram+' GiB')+row('Storage',spec.disk+(spec.guarded?' GiB · kernel hard limit':' GiB · monitored quota'))+row('Address',endpoint))))
@@ -145,7 +147,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(page==='servers'||page==='monitors')notFound(!metric||part==='metrics'&&detailKeys.includes(metric))
  const {top,bottom,space}=navigation({u,c,active,path,menu,brand})
  const look=get('SELECT skin,pattern FROM preferences WHERE uid=?',uid)||{}
- const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 1.0.0 · ${esc(u.role)}</span></footer></main>${bottom}${native.enabled&&['request','queue','servers'].includes(page)?minecraftAgreement:''}`,look)
+ const cab=(name,content)=>shell(name||menu[active][0],`${top}<main id="content" data-section="${space}">${flash?`<p class="flash" role="status">${esc(flash)}</p>`:''}${c.message?`<p class="announcement">${esc(c.message)}</p>`:''}${name?`<div class="page-heading"><small>${esc(c.brand)} &nbsp; / &nbsp; ${space}</small><h1>${esc(name)}</h1></div>`:''}${content}<footer><div>${Legal.links(false,true)}<a href="/guide">Setup &amp; user guide</a></div><span>Sysactyl 1.0.0 · ${esc(u.role)}</span></footer></main>${bottom}${['request','queue','servers','automation'].includes(page)?minecraftAgreement:''}`,look)
  if(page==='policies'){
   notFound(!id||id==='profile'||Legal.valid(id))
   const state=lawState()
@@ -214,15 +216,16 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    const list=all(`SELECT s.*,u.name customer FROM wings_jobs j JOIN servers s ON j.sid=s.id JOIN users u ON s.uid=u.id WHERE s.state='Queued' ORDER BY s.id`)
    const queue=box('Active deployments',many(list,s=>{
      const j=wings.job(s.id)
+     const mc=!j.port?`<span hidden data-mc-retry="${s.id}" data-mc-name="${esc(s.name)}" data-mc-profile="${esc(s.game)}" data-original="${+externalMinecraft(JSON.parse(j.profile))}" data-latest="${+externalMinecraft(c.wings)}"></span>`:''
      const reset=j.phase==='Review'?`<details class="sx-setup"><summary>Return to manual queue</summary>${empty('First verify no server exists with this external ID. This releases the local allocation without deleting anything on the remote host.')}${act('wingsRetry','Release reservation',input('confirm','Enter '+j.external),{id:s.id,reset:'yes'},'')}</details>`:''
-     return row(`#${s.id} · ${s.name} · ${s.customer}`,`${j.phase} · ${j.detail} · ${j.external}`,act('wingsRetry',j.port?'Check remote':'Retry',j.port?'':toggle('latest','Use current profile',false),{id:s.id},''))+reset
+     return row(`#${s.id} · ${s.name} · ${s.customer}`,`${j.phase} · ${j.detail} · ${j.external}`,act('wingsRetry',j.port?'Check remote':'Retry',j.port?'':mc+'<label class="tick"><input type="checkbox" name="latest" value="yes"> Use current profile</label>',{id:s.id},''))+reset
    },'No pending automated installations.'))
    const fields=pair(select('local','Local node',nodes.map(n=>[n.id,n.v[0]]),opt.local),num('node','Remote node ID',opt.node||'',1))+
     input('name','Plan name',opt.name||'Minecraft Java')+pair(num('egg','Egg ID',opt.egg||'',1),num('cpu','CPU limit (%)',opt.cpu||100,1,10000))+
     input('image','Docker image',opt.image||'','text','required placeholder="Copy from your installed egg"')+input('startup','Startup command',opt.startup||'')+
     `<label>Egg environment (JSON)<textarea name="environment" rows="6" required maxlength="12000">${esc(JSON.stringify(opt.environment||{},null,2))}</textarea></label>`+
     empty('Use the exact non-secret settings from your egg. Never paste a panel key here. The request supplies the RAM and disk limits.')+
-    toggle('start','Start after installation',opt.start!==false)+toggle('enabled','Enable automatic provisioning',opt.enabled)
+    toggle('minecraft','This plan runs a Minecraft server',externalMinecraft(opt))+toggle('start','Start after installation',opt.start!==false)+toggle('enabled','Enable automatic provisioning',opt.enabled)
    return page==='profile'?cab('Deployment profile',up(link('/automation','Provisioning queue'))+box('Game template',nodes.length?act('wingsSave','Save profile',fields):link('/nodes','Create your first node'))):cab('Provisioning',up(link('/profile','Deployment profile','primary'))+status+queue)
  }
  if(page==='campaigns'||page==='conversions'){
@@ -310,6 +313,8 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
  if(page==='servers'&&!id)return cab('',hero('My servers',`${free.slots} ${free.slots===1?'slot':'slots'} available · ${free.ram} GB of memory free`,up(link('/request','Request server'),link('/usage','Performance')),'panel')+
    `<div class="section-title"><h2>Servers &amp; installations</h2><a href="/requests">Request history${pic('Arrow')}</a></div>`+
    (current().length?serverTiles(current()):blank('No servers yet','Your first server will appear here after you submit a request.',link('/resources','Check plan limits'),'Servers')))
+ const externalConsent=page==='request'&&wings.ready()&&externalMinecraft(c.wings)?
+    `<span hidden data-mc-external="${c.wings.egg}" data-mc-profile="${esc(c.wings.name)}"></span>`:''
  if(page==='request'&&native.enabled){
     const available=native.templates().filter(t=>t.enabled)
     const workers=native.choices(owner)
@@ -317,7 +322,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
       '<label data-egg-search hidden>Find an egg<input type="search" placeholder="Search games, bots or runtimes" maxlength="80" autocomplete="off"></label><label>Server egg<select name="template" data-egg-selector required>'+available.map(t=>{
         const kit=kits[t.kit]
         const method=(kit?!kit.auto:t.runtime==='jar')?'Upload files':'Auto install'
-        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-nest="${esc(t.nest)}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${minecraftServer(t)?'yes':'no'}" data-custom-jar="${t.runtime==='jar'&&!minecraftServer(t)?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name)}</option>`
+        return `<option value="${t.id}" ${String(t.id)===url.searchParams.get('egg')?'selected':''} data-method="${method}" data-nest="${esc(t.nest)}" data-ram="${kit?.ram||(t.runtime==='paper'?2:1)}" data-disk="${kit?.disk||1}" data-eula="${minecraftServer(t)?'yes':'no'}" data-custom-jar="${customJar(t)&&!minecraftServer(t)?'yes':'no'}" data-note="${esc(kit?.tip||(t.runtime==='jar'?'Upload the JAR before starting.':'Automatic installation.'))}" data-ports="${kit?.ports.length||1}" data-transport="${esc((kit?.ports||['tcp']).map(transport).join(', '))}">${esc(t.name)}</option>`
       }).join('')+'</select></label><p data-egg-summary aria-live="polite"></p>'+
       pair(num('ram','Memory (GiB)',Math.min(2,free.ram),1,512),num('disk','Storage (GiB)',Math.min(10,free.disk),1,8192))+
       '<div data-mc-custom hidden>'+toggle('customMinecraft','My JAR runs a Minecraft server',false)+'</div>'+
@@ -326,9 +331,9 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
     const active=c.queue&&workers.length&&native.settings().node&&!native.settings().paused&&available.length
     return cab('Create server',stats+formBox('Choose an egg and node',!active?empty('Deployments paused. Check the native node and templates.'):!free.slots?empty('No server slots available.')+(c.cloud?link('/store','Shop resources'):''):
       act('request',owner||native.settings().auto?'Deploy server':'Send request',fields,{mode:'native'}),'Upload-based eggs stay stopped until you supply licensed server files. Multiple ports must be consecutive on the same node.')+
-      (c.panel&&wings.ready()?box('Legacy provider',act('request','Request on external panel',input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
+      (c.panel&&wings.ready()?box('Legacy provider',act('request','Request on external panel',externalConsent+input('name','Server name')+num('ram','Memory (GB)',2)+num('disk','Storage (GB)',10),{mode:'auto'})):''))
  }
- if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked external account.':'Staff review each request. Resources are reserved while you wait.'))
+ if(page==='request')return cab('Request server',stats+formBox('New request',c.queue?act('request','Join queue',externalConsent+input('name','Server name')+(wings.ready()?select('mode','Provisioning',[['auto',c.wings.name+' · Automatic'],['manual','Manual review']])+input('game','Manual request only',c.wings.name):input('game','Game or template','Minecraft Java'))+pair(num('ram','Memory (GB)',Math.min(2,free.ram),1),num('disk','Storage (GB)',Math.min(10,free.disk),1))):empty('Requests paused.'),wings.ready()?'Automatic requests use the configured plan and require a linked external account.':'Staff review each request. Resources are reserved while you wait.'))
  if(page==='servers'){
    const local=native.job(+id)
    const v=get('SELECT * FROM servers WHERE id=?',+id);notFound(v&&(v.uid===uid||owner&&local))
@@ -342,7 +347,7 @@ function render({factor,native,monitor,wings,live,earn,key,lawState,directory,br
    const switcher=v.state==='Ready'?tabs(nav,part==='metrics'?root+'/metrics':path):''
    const deployed=local?.spec?JSON.parse(local.spec):null
    const network=fleet().flatMap(n=>n.ports.filter(a=>a.server===id).map(a=>{
-     const kit=kits[deployed?.kit],offset=a.port-(deployed?.port||0)
+     const kit=deployedKit(deployed),offset=a.port-(deployed?.port||0)
      const info=deployed?' · '+transport(kit?.ports[offset])+' · Container '+(kit?.dynamic?a.port:deployed.inside+offset):''
      return row(NodeKit.endpoint(a),n.v[0]+info)
    }))

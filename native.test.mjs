@@ -1,6 +1,6 @@
 import test from 'node:test'
 import {totp} from './auth.mjs'
-import {kits,send as nodeRequest} from './native.mjs'
+import {kits,minecraftJob,minecraftServer,send as nodeRequest} from './native.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {spawn,execFileSync} from 'node:child_process'
@@ -55,6 +55,18 @@ async function until(fn,tries=20){
  }
  assert.fail('Expected state not reached')
 }
+test('Bundled and custom Minecraft profiles keep the prompt on existing and new servers',()=>{
+ for(const kit of ['java8','java11','java17','java25']){
+   assert.equal(minecraftServer({kit,runtime:'kit'}),false)
+   assert.equal(minecraftServer({kit,runtime:'kit',minecraft:1}),true)
+ }
+ for(const [kit,t] of Object.entries(kits)){
+   assert.equal(minecraftServer({kit,runtime:'kit'}),!!t.eula)
+ }
+ assert.ok(minecraftJob({spec:'{"runtime":"jar","eula":false}',plan:'{"runtime":"jar","nest":"Minecraft"}'}))
+ assert.ok(minecraftServer({runtime:'jar',name:'Paper custom'}))
+ assert.equal(minecraftServer({runtime:'jar',name:'Web service'}),false)
+})
 test('Native queue, optional Cloud, isolated server controls, token scopes and cleanup',{timeout:35000},async t=>{
  const dir=mkdtempSync(join(tmpdir(),'sx-native-')),sock=dir+'/control.sock',calls=[]
  const api=http.createServer(async(req,res)=>{

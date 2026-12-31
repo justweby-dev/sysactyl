@@ -60,7 +60,7 @@ const minecraftPrompt=(()=>{
    current={resolve,scope:{action,target,custom},controller:new AbortController(),button}
    dialog.querySelector('[data-mc-name]').textContent=name
    dialog.querySelector('[data-mc-detail]').textContent=detail
-   dialog.querySelector('#mc-title').textContent=({start:'Start server?',restart:'Restart server?',request:'Confirm your request',approve:'Approve deployment?',retry:'Retry deployment?'})[action]
+   dialog.querySelector('#mc-title').textContent=({start:'Start server?',restart:'Restart server?',request:'Confirm your request',external:'Confirm your request',externalRetry:'Retry deployment?',approve:'Approve deployment?',retry:'Retry deployment?'})[action]
    submit.textContent=button
    try{dialog.showModal();choice.focus()}catch(e){current=null;reject(e)}
  })
@@ -95,6 +95,18 @@ function minecraftForm(form,getScope){
    }finally{waiting=false}
  })
 }
+;document.querySelectorAll('[data-mc-external],[data-mc-retry]').forEach(marker=>{
+ const form=marker.closest('form'),data=marker.dataset
+ minecraftForm(form,()=>{
+   if(data.mcExternal){
+     if(form.elements.mode.value!=='auto')return null
+     return {action:'external',target:data.mcExternal,name:form.elements.name.value,
+       detail:data.mcProfile,button:form.querySelector('button').textContent}
+   }
+   if((form.elements.latest.checked?data.latest:data.original)!=='1')return null
+   return {action:'externalRetry',target:data.mcRetry,name:data.mcName,detail:data.mcProfile,button:'Retry deployment'}
+ })
+})
 ;document.querySelectorAll('[data-mc-queue]').forEach(marker=>{
  const form=marker.closest('form')
  minecraftForm(form,()=>({action:form.elements.op.value,target:form.elements.id.value,

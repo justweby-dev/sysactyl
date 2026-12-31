@@ -102,7 +102,11 @@ test('Real HTTP and SQLite with isolated provider fixtures',{timeout:40000},asyn
  await o.act('nodeCreate',Object.fromEntries(['Node 1','Dhaka','mc.example.com','HTTPS','8080','2022','32768','204800','0','0','/var/lib/sysactyl/servers','100','Public','Direct','Off'].map((x,i)=>['f'+i,x])))
  await o.act('nodeAdd',{id:'1',ip:'192.0.2.11',ports:'25565-25566'})
  await o.act('wingsSave',{name:'Paper',node:8,egg:3,cpu:110,local:'1',image:'example/java:21',startup:'java -jar server.jar',environment:'{}',start:'on',enabled:'on'})
- await a.act('request',{name:'Moonrise',game:'untrusted',mode:'auto',ram:2,disk:12,egg:500,cpu:999})
+ const request={name:'Moonrise',game:'untrusted',mode:'auto',ram:2,disk:12,egg:500,cpu:999}
+ assert.match(await a.req('/request'),/data-mc-external="3"/)
+ await a.act('request',request,428)
+ const grant=JSON.parse(await a.req('/api/native/node/consent',{action:'external',target:3,accepted:true},200,{'content-type':'application/json'},true))
+ await a.act('request',{...request,consent:grant.value})
  await phase('Checking')
  await wait(150)
  const order=JSON.parse(readFileSync(dir+'/order','utf8'))

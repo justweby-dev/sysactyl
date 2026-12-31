@@ -6,8 +6,12 @@ import {isIPv4} from 'node:net'
 import {NodeKit} from './nodekit.mjs'
 
 export const kits=JSON.parse(readFileSync(new URL('./native/catalog.json',import.meta.url),'utf8'))
+export const customJar=t=>t?.runtime==='jar'||['java8','java11','java17','java25'].includes(t?.kit)
+const gameName=/\b(?:minecraft|paper(?:mc)?|craftbukkit|spigot|purpur|neoforge|bedrock|folia|mohist|arclight|pufferfish)\b/i
+export const externalMinecraft=t=>!!t&&(t.minecraft===true||gameName.test(t.name)||/minecraft/i.test(t.image))
 export const minecraftServer=t=>!!t&&(t.runtime==='paper'||!!kits[t.kit]?.eula||t.eula===true||
- (t.runtime==='jar'&&(!!t.minecraft||/\bminecraft\b/i.test(t.nest||''))))
+ (customJar(t)&&(!!t.minecraft||gameName.test(t.nest)||gameName.test(t.name))))
+export const minecraftJob=(job,spec=JSON.parse(job.spec))=>minecraftServer(spec)||minecraftServer(JSON.parse(job.plan))
 export const isDefaultEgg=t=>t.kit==='paper'||kits[t.kit]?.upstream===true
 
 // The portable profile never exports customer files, secrets, assignments or shell installers.
@@ -156,14 +160,23 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    const {action,accepted}=args
    check(accepted===true,'Read and accept the Minecraft EULA to continue.')
    const id=int(args.target)
-   if(action==='request'){
+   if(action==='external'){
+     const profile=cfg().wings
+     check(profile?.enabled&&externalMinecraft(profile)&&profile.egg===id,'Choose an active Minecraft plan.')
+   }else if(action==='externalRetry'){
+     permitted(u.role==='Owner')
+     const j=get('SELECT * FROM wings_jobs WHERE sid=?',id)
+     check(j&&!j.port&&(externalMinecraft(JSON.parse(j.profile))||externalMinecraft(cfg().wings)),'Check this deployment first.')
+   }else if(action==='request'){
+     permitted(enabled)
      const t=get('SELECT * FROM native_templates WHERE enabled=1 AND id=?',id)
-     check(t&&(minecraftServer(t)||t.runtime==='jar'&&args.custom===true),'Choose an available Minecraft profile.')
+     check(t&&(minecraftServer(t)||customJar(t)&&args.custom===true),'Choose an available Minecraft profile.')
    }else{
+     permitted(enabled)
      const j=job(id),s=findServer(id)
      notFound(j&&s&&(s.uid===u.id||u.role==='Owner'))
      if(action==='start'||action==='restart'){
-       notFound(s.state==='Ready'&&j.phase==='Ready'&&minecraftServer(JSON.parse(j.spec)))
+       notFound(s.state==='Ready'&&j.phase==='Ready'&&minecraftJob(j))
        check(!maintenance(j),'Node under maintenance.',409)
      }else{
        permitted(u.role==='Owner')
@@ -186,13 +199,13 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
    check(grant&&grant.key===key&&grant.uid===u.id&&grant.action===action&&grant.id===id&&grant.expires>Date.now(),
          'Open this action in the panel and confirm the Minecraft EULA again.',428)
    confirmations.delete(hash)
-   audit(u.id,'Minecraft EULA accepted · '+action+' · '+(action==='request'?'egg':'server')+' #'+id)
+   audit(u.id,'Minecraft EULA accepted · '+action+' · '+(['request','external'].includes(action)?'egg':'server')+' #'+id)
  }
  function plan(id,eula,target,owner=false,actor,key,fields={}){
    check(enabled&&!settings().paused&&settings().node,'Native hosting is paused or needs a local node.')
    const t=get('SELECT * FROM native_templates WHERE id=? AND enabled=1',int(id))
    check(t,'Choose an available template.')
-   if(t.runtime==='jar'&&fields.customMinecraft==='on')t.minecraft=1
+   if(customJar(t)&&fields.customMinecraft==='on')t.minecraft=1
    if(minecraftServer(t)){
      check(eula==='on','Read and accept the Minecraft EULA to run this game.')
      requireConfirmation(actor,key,'request',t.id,fields)
@@ -413,7 +426,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
        u=byId(u.id)
      }
      permitted(u?.active)
-     if(!id){permitted(enabled&&!bearer&&(op==='consent'||u.role==='Owner'&&op==='health'));return null}
+     if(!id){permitted(!bearer&&(op==='consent'||enabled&&u.role==='Owner'&&op==='health'));return null}
      const s=findServer(id)
      notFound(s?.state==='Ready'&&live(id)&&(s.uid===u.id||u.role==='Owner'&&!bearer))
      if(!reads.has(op)&&!['stop','kill','revoke','sftpClose'].includes(op))check(!maintenance(job(id)),'Node under maintenance.',409)
@@ -451,7 +464,7 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
        return result
      }
      const spec=JSON.parse(job(id).spec)
-     if((op==='start'||op==='restart')&&minecraftServer(spec)){
+     if((op==='start'||op==='restart')&&minecraftJob(job(id),spec)){
        check(!bearer,'Start Minecraft from the panel to confirm the EULA.',403)
        requireConfirmation(u,key,op,id,args)
        args={}
@@ -474,6 +487,6 @@ export function createNative(core,{host,enabled=process.env.SYSACTYL_NATIVE==='1
      check(false,e instanceof NodeFault?e.message:'Native daemon unavailable. Verify the node and try again.',503)
    }finally{pending--;if(transfer)transfers--}
  }
- return {enabled,guarded,paired,choices,revoke,suspendAccount,resumeAccount,settings,templates,job,live,protect,plan,enqueue,cancel,admin,start,metrics,command,api}
+ return {enabled,guarded,paired,choices,revoke,suspendAccount,resumeAccount,settings,templates,job,live,protect,plan,requireConfirmation,enqueue,cancel,admin,start,metrics,command,api}
 
 }
