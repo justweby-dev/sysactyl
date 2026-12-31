@@ -135,6 +135,8 @@ def configure_client_lab(s,testing):
     lines=base64.b64decode(current['data']).decode('latin-1').splitlines()
     options={'online-mode':str(not testing).lower(),'enforce-secure-profile':str(not testing).lower(),
              'view-distance':'4','simulation-distance':'4','spawn-protection':'0','enable-rcon':'false','max-players':'4'}
+    if s.get('kit')=='leaf' and testing:
+        options.update({'max-players':'10','difficulty':'peaceful','level-type':'minecraft:flat'})
     content=[x for x in lines if x.split('=')[0] not in options]
     content.extend(f'{k}={v}' for k,v in options.items())
     call(s,'write',path=path,hash=current['hash'],data=base64.b64encode(('\n'.join(content)+'\n').encode('latin-1')).decode())
@@ -181,6 +183,50 @@ def player(s):
             finally:
                 if client.poll() is None:client.kill()
 
+def group_session(s):
+    check(s['kit']=='leaf' and s['ip']=='127.0.0.1' and s['port']==29029,'Isolated Leaf test only')
+    clients=[]
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            for i in range(8):
+                mark=Path(folder)/str(i)
+                p=sp.Popen(['node','.github/play-client.cjs',str(s['port']),'SxTest80'+str(i),str(mark),'group'],
+                           env={k:os.environ[k] for k in ('PATH','NODE_PATH','RUNNER_ENVIRONMENT')})
+                clients.append((p,mark))
+                time.sleep(5)
+            for i in range(30):
+                if all(mark.exists() for p,mark in clients) and status(s,True)['online']==8:
+                    break
+                check(all(p.poll() is None for p,mark in clients),'A group client exited before spawn')
+                time.sleep(1)
+            else:
+                raise RuntimeError('Eight players did not enter the world')
+            print('Eight clients spawned. Sampling the game and worker for two minutes.',flush=True)
+            start=time.monotonic()
+            samples=[]
+            for i in range(9):
+                time.sleep(max(0,start+15*i-time.monotonic()))
+                check(all(p.poll() is None for p,mark in clients),'A group client disconnected')
+                check(status(s,True)['online']==8,'Group size changed')
+                metrics=call(s,'metrics')
+                check(metrics['status']=='running' and metrics['ram']>0,'Game stopped')
+                samples.append(metrics['ram']//1048576)
+            duration=round(time.monotonic()-start)
+            for p,mark in clients:
+                Path(str(mark)+'.seen').touch()
+            for p,mark in clients:
+                check(p.wait(timeout=12)==0,'Group disconnect failed')
+            for i in range(12):
+                if status(s,True)['online']==0:
+                    return dict(clients=8,seconds=duration,samples=len(samples),maxObservedMiB=max(samples),afterQuit=0)
+                time.sleep(1)
+            raise RuntimeError('Players still shown after exit')
+        finally:
+            for p,mark in clients:
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
+
 def test(t,kit):
     k=t['kit']
     s={p:t[p] for p in ('runtime','entry','inside','version','cpu')}
@@ -226,6 +272,11 @@ def test(t,kit):
             result['stage']='play client'
             result['play']=player(s)
             print('PLAY',k,result['play'],flush=True)
+            if k=='leaf':
+                result['stage']='concurrent play'
+                time.sleep(6)
+                result['group']=group_session(s)
+                print('GROUP',result['group'],flush=True)
             call(s,'stop')
             if k=='craftbukkit':
                 result['stage']='player save'
