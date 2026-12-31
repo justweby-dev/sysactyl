@@ -1,6 +1,6 @@
 # Sysactyl Community guide
 
-Sysactyl Community 1.0.0 hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
+Sysactyl Community 1.0.1 hosts servers on your Linux VPS using its native Docker daemon. Cloud is optional. Start with chapters 1 through 5, then see chapters 19 and 20. The project code is free under the MIT license. Hosting, domain registration, bandwidth and external services may cost money.
 
 ## 01 · Connect to the VPS
 
@@ -352,13 +352,19 @@ Open Servers and choose Request server. Pick Node.js service with 1 GiB RAM and 
 
 Node.js 24 and Python 3.12 include small HTTP starters. Replace the entry file in Files and restart. Use the PORT environment variable. Java 21 custom JAR deployments stay stopped until you upload the JAR shown on Startup. For Paper, select the version, review the Minecraft EULA yourself and accept it only if you agree. The installer checks the Paper build digest before writing server.jar. Minecraft also needs external downloads on its first launch. Check the console for completion and use chapter 15 for the optional live player plugin. The daemon sends reviewed commands directly to native server input.
 
+When you request a Minecraft server or click Start or Restart, check the server name, open the Minecraft EULA link and read it. If you agree, tick the empty box and press the action button. Cancel or press Escape to leave the server alone. Each action asks again, even for an owner. Approving or retrying a Minecraft deployment also requires confirmation. Stopping stays available without acceptance. Recovery after a crash or host restart follows the existing restart policy.
+
+For an unlabelled Java profile, select My JAR runs a Minecraft server before submitting the request. When creating a custom JAR template or external Minecraft provisioning plan, enable its Minecraft option. Sysactyl can ask on requests it handles. An external panel controls its own console.
+
+For a new Bedrock deployment, allow TCP and UDP on the same assigned port. Use the reachable public IPv4 address as the allocation alias if the host is behind NAT. Older UDP-only servers retain their original configuration. Read OPERATIONS.md before moving an existing world.
+
 Open Admin → Server eggs for 64 bundled profiles grouped by nest. Search by name, view required protocols and minimum resources, set limits and enable or disable individual entries. Download a Sysactyl JSON profile from any egg detail page. Under Servers → Request server, filter by game, bot, runtime or setup method. Verify UDP as well as TCP allocations. See EGGS.md for the full list. Create or disable native templates with a fixed runtime, CPU percentage, entry file, internal TCP port and restart policy. Existing deployments keep their original settings. This release does not import third-party egg scripts or accept arbitrary Docker images. Performance reads container CPU, RAM, traffic and data volume size while viewed. Allow two readings for network rates. Stopped containers report zero CPU and RAM.
 
 The Files page supports folders, text edits up to 1 MiB, uploads and downloads up to 16 MiB, rename and delete. An existing name blocks accidental upload replacement. To transfer larger files, open SFTP and paste only an Ed25519 public key. Use the displayed host, temporary TCP port, username player and your local private key. Check the host fingerprint. Allow the temporary port only from your own IP at the provider. Close SFTP when done. It expires after 30 minutes.
 
 Stop the game and close SFTP before taking or restoring one of the three local snapshots. Restore replaces current files. Make an off-host copy using SFTP first. The panel database backup does not include game data or snapshots. Permanent removal in Admin requires typing DELETE followed by a space and the server number. This destroys game data and snapshots and only then releases the port and customer quota.
 
-On a server's API page, the assigned customer can generate a 30-day token. The next token replaces the old one. Use HTTPS with a Bearer token and application/json. POST an empty JSON object to /api/native/1/metrics after replacing 1 with your server ID. The same token can call start, stop and restart for this server. Revoke it when done. Do not include it in screenshots or client-side JavaScript.
+On a server's API page, the assigned customer can generate a 30-day token. The next token replaces the old one. Use HTTPS with a Bearer token and application/json. POST an empty JSON object to /api/native/1/metrics after replacing 1 with your server ID. For Minecraft, a token can call metrics and stop. Start and restart from Console to confirm the EULA. Other servers also support start and restart with the token. Revoke it when done. Do not include it in screenshots or client-side JavaScript.
 
 Protected mode gives each server separate fixed-size data and backup filesystems. A 10 GiB plan reserves 20 GiB on the VPS. Filesystem metadata reduces usable space. Up to three snapshots share the backup volume. Leave room for both versions when restoring. The installer checks that the kernel refuses an allocation over the limit. Older or private installations still use periodic measurements. Never expose those volumes to untrusted customers.
 

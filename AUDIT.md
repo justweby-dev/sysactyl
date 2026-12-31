@@ -1,4 +1,4 @@
-# Sysactyl 1.0 · security review and test scope
+# Sysactyl 1.0.1 · security review and test scope
 
 Review date 2026-12-31. This is a first-party source and configuration review with automated regression tests. The public repository contains the changes and the checks that exercise them. No customer infrastructure, private game builds or production credentials were used.
 
@@ -12,12 +12,13 @@ The supported core is a self-hosted panel and protected Linux worker on dedicate
 
 | Area | What changed | Regression evidence |
 | --- | --- | --- |
+| Minecraft consent | Require a fresh session-bound decision for each request, approval, deployment retry and interactive power-on. Reject bearer starts and discard the one-use value before dispatch. | Browser checks for 16 profiles and custom Java, cross-account and replay checks, optional external plan fixture and [live game tests](MINECRAFT-TESTS.md) |
 | Container settings | Check the effective user, capabilities, read-only root, process, CPU and memory limits, log rotation, temporary storage, network, published ports and tenant mount before deployment or a requested start. A mismatch blocks startup. Stop and removal remain available. | Synthetic policy records in [controls.test.py](native/controls.test.py) and live container inspection in [check-eggs.py](.github/check-eggs.py) |
 | Storage | Reject images declaring volumes outside the metered data path. Resolve each local image to its ID before creating the container. Require existing validated storage for migrated deployments. | Image-policy tests, live quota exhaustion and offline conversion in [native.test.mjs](native.test.mjs) |
 | Worker identity | Check the destination on health checks and workload requests. Load only private, root-owned, single-link worker bundles. Limit simultaneous connections and request bodies on the control service. | Identity, certificate and target tests plus [the VM test](.github/two-hosts.sh) |
 | Downloads | Restrict initial and redirected Paper URLs to approved HTTPS hosts, preserve the size and checksum checks and disable inherited proxy routing for this download. | Offline URL and redirect policy cases. No game download or license acceptance is part of the test. |
 | Verification | Check database references and active server placement. Ask each assigned host to verify its mounts, network policy and container settings. Flag running suspended workloads. | [Operator checks](native/verify.sh) run on an installation with both local and remote workloads. |
-| Build and release | Use full commit IDs for workflow actions, disable persisted checkout credentials, run privileged installer exercises only on official main pushes, and check all catalog IDs before packaging evidence. | [Verification workflow](.github/workflows/verify.yml) and [evidence validation](.github/coverage.py) |
+| Build and release | Use full commit IDs for workflow actions, disable persisted checkout credentials, limit release and migration runs to official main pushes and require explicit opt-in for the separate game lab, and check all catalog IDs before packaging evidence. | [Verification workflow](.github/workflows/verify.yml) and [evidence validation](.github/coverage.py) |
 
 ## Tests and evidence
 
@@ -34,6 +35,8 @@ Open the [workflow run for the revision](https://github.com/justweby-dev/sysacty
 | Integrations | Paper plugin compilation, test provider responses and callback handling. Live player joins, payouts, DNS and service credentials are outside this environment. |
 
 ### All 64 catalog profiles
+
+The following table covers routine release verification. A [separate opt-in test](MINECRAFT-TESTS.md) exercises real Minecraft servers. It runs only after an operator explicitly accepts the EULA for that run.
 
 | Count | Check performed |
 | ---: | --- |

@@ -1,7 +1,7 @@
 name: Verify Sysactyl
 on:
   push:
-    branches: [main, qa-minecraft-100-20261231]
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -155,13 +155,13 @@ jobs:
     needs: [panel, paper, browser, migration, eggs, two-hosts, evidence]
     if: >-
       success() && github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' &&
-      github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sysactyl 1.0.0 for self-hosted installations'
+      github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Sysactyl 1.0.1 for self-hosted installations'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
       actions: read
       contents: write
-    concurrency: sysactyl-release-1.0.0
+    concurrency: sysactyl-release-1.0.1
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -170,11 +170,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(jq -r .version package.json)" = 1.0.0
-          git archive --format=tar.gz --prefix=sysactyl-1.0.0/ -o "$RUNNER_TEMP/Sysactyl-1.0.0.tar.gz" "$GITHUB_SHA"
-          cp RELEASE-1.0.0.md "$RUNNER_TEMP/notes.md"
+          test "$(jq -r .version package.json)" = 1.0.1
+          git archive --format=tar.gz --prefix=sysactyl-1.0.1/ -o "$RUNNER_TEMP/Sysactyl-1.0.1.tar.gz" "$GITHUB_SHA"
+          cp RELEASE-1.0.1.md "$RUNNER_TEMP/notes.md"
+          cp MINECRAFT-TESTS.md "$RUNNER_TEMP/Sysactyl-Minecraft-Tests.md"
           printf '\n[Verification run](%s/%s/actions/runs/%s) · Commit `%s`\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" >> "$RUNNER_TEMP/notes.md"
-      - name: Publish version 1.0.0 once
+      - name: Publish version 1.0.1 once
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -182,13 +183,20 @@ jobs:
           cd "$RUNNER_TEMP"
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Sysactyl-Egg-Checks
           test "$(jq -r .commit Sysactyl-Egg-Checks.json)" = "$GITHUB_SHA"
-          sha256sum Sysactyl-1.0.0.tar.gz Sysactyl-Egg-Checks.md Sysactyl-Egg-Checks.json > SHA256SUMS
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name Sysactyl-Panel-Preview --dir screens
+          cp screens/Sysactyl-Minecraft-{Start-Mobile,Restart}.png .
+          for image in Sysactyl-Minecraft-{Start-Mobile,Restart}.png; do
+            test "$(file -b --mime-type "$image")" = image/png
+          done
+          assets=(Sysactyl-1.0.1.tar.gz Sysactyl-Egg-Checks.md Sysactyl-Egg-Checks.json
+                  Sysactyl-Minecraft-Tests.md Sysactyl-Minecraft-Start-Mobile.png Sysactyl-Minecraft-Restart.png)
+          sha256sum "${assets[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          existing=$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" refs/tags/v1.0.0)
+          existing=$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" refs/tags/v1.0.1)
           test -z "$existing"
-          gh release create v1.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title 'Sysactyl 1.0.0 · Self-hosted stable' --notes-file notes.md --latest \
-            Sysactyl-1.0.0.tar.gz Sysactyl-Egg-Checks.md Sysactyl-Egg-Checks.json SHA256SUMS
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.0.0" --jq .sha)" = "$GITHUB_SHA"
-          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
+          gh release create v1.0.1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title 'Sysactyl 1.0.1 · Self-hosted stable' --notes-file notes.md --latest \
+            "${assets[@]}" SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v1.0.1" --jq .sha)" = "$GITHUB_SHA"
+          gh release view v1.0.1 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
