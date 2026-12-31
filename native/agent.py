@@ -176,6 +176,10 @@ def launch(s):
         argv=['python3','-u',s['entry']]
     else:
         argv=['java','-Xms128M',f"-Xmx{args['heap']}M",'-jar',s['entry'],'nogui']
+    if s.get('kit') in ('sponge','folia','leaf','pufferfish','mohist','arclight','craftbukkit'):
+        # Keep /tmp non-executable. Extract the Java runtime's native libraries on the
+        # same quota-controlled data volume that already runs tenant programs.
+        flags+=['--env','JAVA_TOOL_OPTIONS=-Djna.tmpdir=/data']
     return inside,flags,argv
 
 
@@ -185,7 +189,9 @@ def container_args(name,s,image):
     sandbox=PROTECTED and (host.ROOT/'require-runsc').exists()
     runtime_flags=['--runtime=runsc'] if sandbox else []
     return ['create','--name',name,*runtime_flags,*label(s),'--label',TAG+'.spec='+json.dumps(s,sort_keys=True),
-           *SECURE,'--init','--interactive','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
+           # Keep stdin open after each console attachment. Docker sets StdinOnce
+           # when the initial create also requests an attached stdin stream.
+           *SECURE,'--init','--interactive','--attach','stdout','--attach','stderr','--restart='+restart,*network_options(s),'--user=1000:1000','--pids-limit=256','--network',name,
            '--memory',str(s['ram'])+'g','--memory-swap',str(s['ram'])+'g','--cpus',str(s['cpu']/100),
            '--tmpfs','/tmp:rw,nosuid,nodev,size=128m,mode=1777','--workdir','/data','--env','HOME=/data',
            '--env','PORT='+str(inside),'--env','SERVER_PORT='+str(inside),

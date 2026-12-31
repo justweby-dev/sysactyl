@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   load:
-    if: github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' && github.event.before == '5bde1d799a435580309961529a843106be0cf520'
+    if: github.event_name == 'push' && github.repository == 'justweby-dev/sysactyl' && github.event.before == '51b787c560f1f18809309433758afa39855f2314'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

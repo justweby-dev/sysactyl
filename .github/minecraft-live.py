@@ -33,7 +33,7 @@ def call(s,op,**args):
 def value(n):
     return bytes([n]) if n<128 else bytes([128|(n&127)])+value(n>>7)
 
-def status(s):
+def status(s,roster=False):
     addr=('127.0.0.1',s['port'])
     if s.get('kit')=='bedrock':
         # A current Bedrock server answers NetherNet signaling over HTTP. Verify both publishers.
@@ -72,7 +72,8 @@ def status(s):
                 return None
             length=number()
             if 0<length<=1048576:
-                return json.loads(f.read(length))['version']['name'][:55]
+                packet=json.loads(f.read(length))
+                return packet['players'] if roster else packet['version']['name'][:55]
 
 def ready(s,first=False):
     bedrock=s.get('kit')=='bedrock'
@@ -153,17 +154,30 @@ def player(s):
                 if not mark.exists():
                     if client.poll() is None:client.kill()
                     raise RuntimeError('Play session '+str(client.wait())+' '+client.stdout.read()[:110])
+                print('SPAWN',mark.read_text(),flush=True)
+                online=False
+                for i in range(8):
+                    if status(s,True).get('online')==1:
+                        online=True
+                        break
+                    time.sleep(1)
+                check(online,'No player in status')
                 call(s,'command',line='list')
-                for i in range(10):
+                for i in range(8):
                     time.sleep(1)
                     lines=call(s,'logs')['text'].splitlines()
                     if any(name in x and re.search(r'players|1\s*/|online|connected',x,re.I) for x in lines):
                         break
                 else:
+                    print('Diagnostic client list',[x[-166:] for x in lines if 'SxTest' in x or 'online:' in x][-5:],flush=True)
                     raise RuntimeError('Player missing from list')
                 Path(str(mark)+'.seen').touch()
                 check(client.wait(timeout=10)==0,'Client disconnect failed')
-                return json.loads(mark.read_text())
+                for i in range(12):
+                    if status(s,True).get('online')==0:
+                        return {**json.loads(mark.read_text()),'list':True,'online':1,'afterQuit':0}
+                    time.sleep(1)
+                raise RuntimeError('Server still reports client after exit')
             finally:
                 if client.poll() is None:client.kill()
 
@@ -179,6 +193,9 @@ def test(t,kit):
     result=dict(profile=k,passed=False,stage='deploy')
     try:
         call(s,'deploy')
+        config=json.loads(run('docker','inspect','--format','{{json .Config}}','sysactyl-n-'+s['key']))
+        print('INPUT',config['OpenStdin'],config['StdinOnce'],flush=True)
+        check(config['OpenStdin'] and not config['StdinOnce'],'Console configured for a single command')
         if kit and not kit.get('auto'):
             result['stage']='SFTP upload'
             upload(s,result)
@@ -242,7 +259,7 @@ def test(t,kit):
         result['error']=str(err)[:150] or type(err).__name__
         try:
             logs=call(s,'logs')['text'].splitlines()
-            lines=[x for x in logs if re.search('error|fail|denied|read-only|exception|starting|Done |players|version|started',x,re.I)
+            lines=[x for x in logs if re.search('error|fail|denied|read-only|exception|starting|Done |players|version|started|SxTest',x,re.I)
                    and not re.search(r'pass(word)?|credentials|secret|token|https?://|private key',x,re.I)]
             print('Diagnostic',k,[x[-190:] for x in lines[-10:]],flush=True)
         except Exception:

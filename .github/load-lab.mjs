@@ -5,11 +5,23 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
 import {setTimeout as wait} from 'node:timers/promises'
 import https from 'node:https'
+import http from 'node:http'
+import {once} from 'node:events'
 import {availableParallelism,totalmem} from 'node:os'
 
 assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
 assert.equal(process.env.GITHUB_REPOSITORY,'justweby-dev/sysactyl')
 const ca=readFileSync(process.argv[2]),host='load.example.com'
+// A loopback TLS terminator overwrites the host and source headers.
+const proxy=https.createServer({key:readFileSync(process.argv[3]),cert:ca},(req,res)=>{
+ const upstream=http.request({host:'127.0.0.1',port:3030,method:req.method,path:req.url,headers:{
+  ...req.headers,host,'x-forwarded-for':'127.0.0.1','x-forwarded-proto':'https'
+ }},reply=>{res.writeHead(reply.statusCode,reply.headers);reply.pipe(res)})
+ upstream.on('error',()=>{res.writeHead(502);res.end()})
+ req.pipe(upstream)
+})
+proxy.listen(18443,'127.0.0.1')
+await once(proxy,'listening')
 const count=50,rounds=60,interval=5000
 const sessions=Array.from({length:count},()=>randomBytes(32).toString('hex'))
 const hashes=sessions.map(x=>createHash('sha256').update(x).digest('hex'))
@@ -105,6 +117,7 @@ async function browse(i){
 }
 await Promise.all(sessions.map((_,i)=>browse(i)))
 edge.destroy()
+proxy.close()
 const elapsed=performance.now()-start
 const state=JSON.parse(sql(`console.log(JSON.stringify({
  integrity:one('PRAGMA integrity_check').integrity_check,
