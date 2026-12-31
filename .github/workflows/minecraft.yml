@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   minecraft:
-    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'fbcb19b6a0aa492d444fb2a28e18724550cc09ec' && github.event.head_commit.message == 'Run the authorized temporary Minecraft lab'
+    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == '7aa789b8b36689f2a81ca56087170915f9ec0a29' && github.event.head_commit.message == 'Run the authorized temporary Minecraft lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:

@@ -36,15 +36,14 @@ def value(n):
 def status(s):
     addr=('127.0.0.1',s['port'])
     if s.get('kit')=='bedrock':
-        magic=bytes.fromhex('00ffff00fefefefefdfdfdfd12345678')
-        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as c:
-            c.settimeout(2)
-            c.connect(addr)
-            c.send(b'\x01'+struct.pack('>Q',int(time.time()*1000))+magic+secrets.token_bytes(8))
-            res=c.recv(4096)
-            if res[:1]!=b'\x1c' or res[17:33]!=magic or res[35:40]!=b'MCPE;':
+        # A current Bedrock server answers NetherNet signaling over HTTP. Verify both publishers.
+        with urllib.request.urlopen('http://127.0.0.1:'+str(s['port'])+'/v1/join',timeout=4) as res:
+            if res.status!=200 or not res.read(65536):
                 return None
-            return res[35:].decode().split(';')[3][:36]
+        mapping=json.loads(run('docker','inspect','--format','{{json .NetworkSettings.Ports}}','sysactyl-n-'+s['key']))
+        for protocol in ['tcp','udp']:
+            check(any(p['HostPort']==str(s['port']) for p in mapping['19132/'+protocol]),'Missing published port')
+        return 'NetherNet'
     with socket.create_connection(addr,timeout=3) as c:
         hello=b'\0'+value(769)+b'\x09localhost'+struct.pack('>H',s['port'])+b'\x01'
         c.sendall(value(len(hello))+hello+b'\x01\x00')
@@ -117,16 +116,22 @@ def test(t,kit):
              ram=max(kit.get('ram',2),3),disk=max(kit.get('disk',2),2),restart=False)
     if kit:
         s.update(kit=k,extra=[])
+        if k=='bedrock':
+            s['nethernet']=True
     result=dict(profile=k,passed=False,stage='deploy')
     try:
         call(s,'deploy')
         if kit and not kit.get('auto'):
             result['stage']='SFTP upload'
-            result['upload']='Vanilla '+{'sponge':'1.16.5','mohist':'1.20.4','arclight':'1.20.4'}.get(k,'1.21.4')
+            result['upload']='Vanilla '+{'8-jre':'1.16.5','17-jre':'1.20.4','21-jre':'1.21.4'}[kit['image'].split(':')[-1]]
             upload(s,result['upload'].split()[1])
             call(s,'start')
         result['stage']='startup'
         result['version']=ready(s,True)
+        if k=='bedrock':
+            properties=base64.b64decode(call(s,'read',path='server.properties')['data']).decode()
+            check('transport=nethernet' in properties.lower(),'Missing NetherNet setting')
+            check('server-udp-ports=127.0.0.1:'+str(s['port'])+':19132' in properties,'Missing UDP advertisement')
         result['stage']='metrics'
         metrics=call(s,'metrics')
         result['memoryMiB']=metrics['ram']//1048576

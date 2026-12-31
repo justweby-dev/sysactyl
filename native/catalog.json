@@ -1088,21 +1088,22 @@
   },
   "bedrock": {
     "nest": "Minecraft",
-    "name": "Minecraft Bedrock · RakNet",
+    "name": "Minecraft Bedrock · NetherNet",
     "entry": "bedrock_server",
     "cmd": [],
     "inside": 19132,
     "ports": [
-      "udp"
+      "both"
     ],
     "ram": 2,
     "disk": 4,
-    "tip": "Downloads the Bedrock dedicated server. Uses one IPv4 UDP port and RakNet. Requires a compatible client and the Minecraft EULA.",
+    "tip": "Allow TCP and UDP on the assigned port. Use the public IPv4 as the allocation alias for NAT. Requires a NetherNet client.",
     "image": "itzg/minecraft-bedrock-server:latest",
     "auto": true,
     "eula": true,
     "env": {
-      "TRANSPORT": "raknet",
+      "TRANSPORT": "nethernet",
+      "SERVER_UDP_PORTS": "{advertise}:{port}:19132",
       "EULA": "TRUE",
       "SERVER_PORT": "19132",
       "SERVER_PORT_V6": "19133",

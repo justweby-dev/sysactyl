@@ -143,6 +143,9 @@ server.serve_forever()
         elif s.get('eula') is True and s['kit']!='bedrock':
             write('eula.txt',b'eula=true\n')
             write('server.properties',b'server-port=25565\nonline-mode=true\nenable-rcon=false\n')
+    elif s['runtime']=='jar' and s.get('eula') is True:
+        write('eula.txt',b'eula=true\n')
+        write('server.properties',('server-port='+str(s['inside'])+'\nonline-mode=true\nenable-rcon=false\n').encode())
     elif s['runtime'] == 'paper':
         require(s.get('eula') is True, 'Confirm the Minecraft EULA first')
         if not (ROOT / 'server.jar').exists():
