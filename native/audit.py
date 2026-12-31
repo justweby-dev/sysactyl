@@ -48,7 +48,7 @@ def service_policy(c):
 
 def backup_check(path):
     # Clear the private scratch directory on every exit, including a failed integrity check.
-    with tempfile.TemporaryDirectory(prefix='sysactyl-audit-',dir='/var/backups/sysactyl') as td:
+    with tempfile.TemporaryDirectory(prefix='sysactyl-audit-',dir=path.parent) as td:
         target=Path(td)/'audit.sqlite'
         with gzip.open(path,'rb') as src,target.open('xb') as dst:
             while buf:=src.read(1024*1024):

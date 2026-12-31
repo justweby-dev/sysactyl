@@ -15,3 +15,5 @@ backups/
 !.env.example
 __pycache__/
 *.pyc
+*.jar
+!paper/SysactylLive.jar
