@@ -37,13 +37,14 @@ def status(s):
     addr=('127.0.0.1',s['port'])
     if s.get('kit')=='bedrock':
         # A current Bedrock server answers NetherNet signaling over HTTP. Verify both publishers.
-        with urllib.request.urlopen('http://127.0.0.1:'+str(s['port'])+'/v1/join',timeout=4) as res:
-            if res.status!=200 or not res.read(65536):
-                return None
+        request=urllib.request.Request('http://127.0.0.1:'+str(s['port'])+'/v1/join',headers={'Accept':'application/json'})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request,timeout=4) as res:
+            info=json.loads(res.read(65536))
+            check(200<=res.status<300 and isinstance(info.get('protocol'),int) and info.get('version'),'No Bedrock metadata')
         mapping=json.loads(run('docker','inspect','--format','{{json .NetworkSettings.Ports}}','sysactyl-n-'+s['key']))
         for protocol in ['tcp','udp']:
             check(any(p['HostPort']==str(s['port']) for p in mapping['19132/'+protocol]),'Missing published port')
-        return 'NetherNet'
+        return 'NetherNet '+str(info['version'])[:25]
     with socket.create_connection(addr,timeout=3) as c:
         hello=b'\0'+value(769)+b'\x09localhost'+struct.pack('>H',s['port'])+b'\x01'
         c.sendall(value(len(hello))+hello+b'\x01\x00')
@@ -65,7 +66,10 @@ def status(s):
                 return json.loads(f.read(length))['version']['name'][:55]
 
 def ready(s,first=False):
+    bedrock=s.get('kit')=='bedrock'
     end=time.monotonic()+(540 if first else 240)
+    attempts=0
+    last='no reply'
     while time.monotonic()<end:
         time.sleep(4)
         logs=call(s,'logs')
@@ -74,9 +78,23 @@ def ready(s,first=False):
             version=status(s)
             if version and re.search(r'Done \(|Server started|Server is now running',logs['text'],re.I):
                 return version
-        except (OSError,ValueError,KeyError,EOFError,IndexError):
-            continue
-    raise RuntimeError('No ready message and status packet')
+        except (OSError,ValueError,KeyError,EOFError,IndexError) as e:
+            last=type(e).__name__+' '+str(getattr(e,'code',getattr(e,'errno','')))
+            if bedrock and 'Server started' in logs['text']:
+                attempts+=1
+                if attempts==4:
+                    name='sysactyl-n-'+s['key']
+                    print('Diagnostic initial status',last,flush=True)
+                    print('Diagnostic mapping',run('docker','port',name).strip().replace('\n',', '),flush=True)
+                    settings=base64.b64decode(call(s,'read',path='server.properties')['data']).decode()
+                    print('Diagnostic properties',[x[:90] for x in settings.splitlines() if x.startswith(('transport=','server-port','server-udp-ports=','enable-lan-visibility='))],flush=True)
+                    print('Diagnostic startup',[x[:165] for x in logs['text'].splitlines() if re.search('listening|nethernet|ipv[46]|bind|port:|signaling|networking',x,re.I) and len(x)<220 and not re.search('token|key|id:|https?://',x,re.I)][-10:],flush=True)
+                    for proto in ['tcp','tcp6','udp','udp6']:
+                        rows=sp.run(['docker','exec',name,'cat','/proc/net/'+proto],capture_output=True,text=True)
+                        print('Diagnostic sockets',proto,[x.split()[1].split(':')[-1] for x in rows.stdout.splitlines()[1:] if len(x.split())>=4 and x.split()[3] in ('0A','07')][:16],flush=True)
+                if attempts>=12:
+                    break
+    raise RuntimeError('No ready message and status packet: '+last)
 
 def fetch(url,host,sha=None):
     check(url.startswith('https://'+host+'/'),'Unexpected source')

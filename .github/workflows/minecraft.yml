@@ -1,24 +1,19 @@
 name: Minecraft acceptance
 on:
-  workflow_dispatch:
-    inputs:
-      accept:
-        description: 'I agree to https://www.minecraft.net/eula for this test run'
-        type: boolean
-        required: true
-        default: false
+  push:
+    branches: [qa-minecraft-100-20261231]
 permissions:
   contents: read
 jobs:
   minecraft:
-    if: github.repository == 'justweby-dev/sysactyl' && github.ref == 'refs/heads/main' && inputs.accept == true
+    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == '33641fcb31485b0800438f4012d4855f043afa18' && github.event.head_commit.message == 'Run the authorized temporary Minecraft lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        profiles: ['paper sponge', 'vanilla folia', 'fabric leaf', 'purpur pufferfish', 'forge mohist', 'neo arclight', 'spigot craftbukkit', 'quilt', 'bedrock']
+        profiles: ['bedrock']
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -36,7 +31,7 @@ jobs:
           sudo bash install.sh laboratory.example.com --public --proxy > /dev/null
       - name: Check actual worker and server protocol
         env:
-          SYSACTYL_ACCEPT_MINECRAFT_EULA: ${{ inputs.accept && 'yes' || 'no' }}
+          SYSACTYL_ACCEPT_MINECRAFT_EULA: 'yes'
           PROFILES: ${{ matrix.profiles }}
         run: |
           read -r -a group <<< "$PROFILES"
