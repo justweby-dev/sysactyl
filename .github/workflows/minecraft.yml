@@ -1,38 +1,49 @@
-name: Resolve reviewed artifacts
+name: Minecraft acceptance
 on:
   push:
     branches: [qa-sysactyl-102-20261231]
 permissions:
   contents: read
 jobs:
-  metadata:
+  minecraft:
+    if: github.repository == 'justweby-dev/sysactyl' && github.event.before == 'ef6d4b2969ee3a45116aa9786f09340bb3890429' && github.event.head_commit.message == 'Run approved temporary game acceptance checks'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        profiles: ['craftbukkit', 'mohist', 'arclight', 'sponge', 'folia', 'leaf', 'pufferfish']
     steps:
-      - name: Check publisher digests
-        shell: python
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+      - name: Install test client only on disposable runners
+        if: ${{ !contains(matrix.profiles, ' ') && matrix.profiles != 'bedrock' }}
+        run: npm install --prefix "$RUNNER_TEMP/client" --ignore-scripts --no-save --no-audit --no-fund mineflayer@4.39.1
+      - name: Install on an ephemeral host
         run: |
-          import urllib.request as u, json, hashlib, concurrent.futures as f, urllib.parse as p, zipfile, io, re
-          urls={
-            'sponge':'https://repo.spongepowered.org/repository/maven-public/org/spongepowered/spongevanilla/1.21.4-14.0.0/spongevanilla-1.21.4-14.0.0-universal.jar',
-            'sponge2':'https://repo.spongepowered.org/repository/maven-public/org/spongepowered/spongevanilla/1.21.4-14.0.0/spongevanilla-1.21.4-14.0.0.jar',
-            'sponge3':'https://dl-api.spongepowered.org/v2/groups/org.spongepowered/artifacts/spongevanilla/versions/1.21.4-14.0.0',
-            'arc':'https://github.com/IzzelAliz/Arclight/releases/download/Trials/1.0.6/arclight-forge-1.20.1-1.0.6.jar',
-            'puf':'https://ci.pufferfish.host/job/Pufferfish-1.21/39/artifact/pufferfish-server/build/libs/pufferfish-paperclip-1.21.10-R0.1-SNAPSHOT-mojmap.jar',
-            'mohist':'https://api.mohistmc.com/project/mohist/1.20.1/builds/1060/download',
-            'leaf11':'https://dl.leafmc.one/v3/projects/leaf/versions/1.21.11/builds',
-            'folia11':'https://fill.papermc.io/v3/projects/folia/versions/1.21.11/builds',
-            'tool':'https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/api/json?tree=number',
-            'npm':'https://registry.npmjs.org/mineflayer/latest',
-          }
-          def get(k):
-            try:
-              with u.urlopen(u.Request(urls[k],headers={'User-Agent':'Sysactyl/1.0.2 (https://github.com/justweby-dev/sysactyl)'}),timeout=90) as r:
-                buf=r.read(180*1024**2)
-                if buf[:2]==b'PK':
-                  mf=zipfile.ZipFile(io.BytesIO(buf)).read('META-INF/MANIFEST.MF').decode()
-                  print(k,'file',p.urlsplit(r.url).hostname,len(buf),hashlib.sha256(buf).hexdigest(),re.findall('Main-Class: (.*)',mf)[:1])
-                elif k=='npm': print(k,json.loads(buf)['version'])
-                else: print(k,buf[:1700])
-            except Exception as e: print(k,type(e).__name__,str(e)[:100])
-          with f.ThreadPoolExecutor(4) as pool:list(pool.map(get,urls))
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /var/lib/sysactyl-host
+          test ! -e .env
+          if ! command -v nft >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y nftables; fi
+          sudo bash install.sh laboratory.example.com --public --proxy > /dev/null
+      - name: Check actual worker and server protocol
+        env:
+          SYSACTYL_ACCEPT_MINECRAFT_EULA: 'yes'
+          PROFILES: ${{ matrix.profiles }}
+          NODE_PATH: ${{ runner.temp }}/client/node_modules
+        run: |
+          read -r -a group <<< "$PROFILES"
+          python3 .github/minecraft-live.py "${group[@]}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: minecraft-${{ strategy.job-index }}
+          path: minecraft.json
+          retention-days: 7
+          if-no-files-found: error

@@ -105,25 +105,16 @@ def ready(s,first=False):
                     break
     raise RuntimeError('No ready message and status packet: '+last)
 
-def fetch(url,host,sha=None):
-    check(url.startswith('https://'+host+'/'),'Unexpected source')
-    with urllib.request.urlopen(url,timeout=80) as r:
-        check(r.url.startswith('https://'+host+'/'),'Unexpected redirect')
-        content=r.read(128*1024*1024)
-    if sha:
-        check(hashlib.sha1(content).hexdigest()==sha,'Publisher metadata mismatch')
-    return content
-
-def upload(s,version):
-    manifest=json.loads(fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json','piston-meta.mojang.com'))
-    record=next(i for i in manifest['versions'] if i['id']==version)
-    dl=json.loads(fetch(record['url'],'piston-meta.mojang.com',record['sha1']))['downloads']['server']
-    jar=fetch(dl['url'],'piston-data.mojang.com',dl['sha1'])
-    check(len(jar)==dl['size'],'Size mismatch')
+def upload(s,result):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+    from minecraft_build import resolve
     with tempfile.TemporaryDirectory() as td:
         key=td+'/key'
-        file=td+'/vanilla.jar'
-        Path(file).write_bytes(jar)
+        file,label,digest=resolve(s['kit'],td)
+        check(file.name==s['entry'],'Upload entry mismatch')
+        result.update(upload=label,sha256=digest)
+        print('BUILD',label,digest,flush=True)
+        file=str(file)
         run('ssh-keygen','-q','-t','ed25519','-f',key,'-N','')
         session=call(s,'sftpOpen',publicKey=Path(key+'.pub').read_text())
         try:
@@ -136,11 +127,51 @@ def upload(s,version):
         finally:
             call(s,'sftpClose')
 
+def configure_client_lab(s,testing):
+    check(s['ip']=='127.0.0.1' and s['restart'] is False and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted','Isolated runner required')
+    path='server.properties'
+    current=call(s,'read',path=path)
+    lines=base64.b64decode(current['data']).decode('latin-1').splitlines()
+    options={'online-mode':str(not testing).lower(),'enforce-secure-profile':str(not testing).lower(),
+             'view-distance':'4','simulation-distance':'4','spawn-protection':'0','enable-rcon':'false','max-players':'4'}
+    content=[x for x in lines if x.split('=')[0] not in options]
+    content.extend(f'{k}={v}' for k,v in options.items())
+    call(s,'write',path=path,hash=current['hash'],data=base64.b64encode(('\n'.join(content)+'\n').encode('latin-1')).decode())
+
+def player(s):
+    check(s['ip']=='127.0.0.1','Local test only')
+    name='SxTest'+str(s['port'])
+    with tempfile.TemporaryDirectory() as folder:
+        mark=Path(folder)/'spawn'
+        with sp.Popen(['node','.github/play-client.cjs',str(s['port']),name,str(mark)],
+                      stdout=sp.PIPE,stderr=sp.STDOUT,text=True,env={k:os.environ[k] for k in ('PATH','NODE_PATH','RUNNER_ENVIRONMENT')}) as client:
+            try:
+                for i in range(85):
+                    if client.poll() is not None or mark.exists():
+                        break
+                    time.sleep(1)
+                if not mark.exists():
+                    if client.poll() is None:client.kill()
+                    raise RuntimeError('Play session '+str(client.wait())+' '+client.stdout.read()[:110])
+                call(s,'command',line='list')
+                for i in range(10):
+                    time.sleep(1)
+                    lines=call(s,'logs')['text'].splitlines()
+                    if any(name in x and re.search(r'players|1\s*/|online|connected',x,re.I) for x in lines):
+                        break
+                else:
+                    raise RuntimeError('Player missing from list')
+                Path(str(mark)+'.seen').touch()
+                check(client.wait(timeout=10)==0,'Client disconnect failed')
+                return json.loads(mark.read_text())
+            finally:
+                if client.poll() is None:client.kill()
+
 def test(t,kit):
     k=t['kit']
     s={p:t[p] for p in ('runtime','entry','inside','version','cpu')}
     s.update(key=secrets.token_hex(16),eula=True,guarded=True,mbps=100,ip='127.0.0.1',port=29000+t['id'],
-             ram=max(kit.get('ram',2),3),disk=max(kit.get('disk',2),2),restart=False)
+             ram=max(kit.get('ram',2),4),disk=max(kit.get('disk',2),5),restart=False)
     if kit:
         s.update(kit=k,extra=[])
         if k=='bedrock':
@@ -150,8 +181,8 @@ def test(t,kit):
         call(s,'deploy')
         if kit and not kit.get('auto'):
             result['stage']='SFTP upload'
-            result['upload']='Vanilla '+{'8-jre':'1.16.5','17-jre':'1.20.4','21-jre':'1.21.4'}[kit['image'].split(':')[-1]]
-            upload(s,result['upload'].split()[1])
+            upload(s,result)
+            configure_client_lab(s,True)
             call(s,'start')
         result['stage']='startup'
         result['version']=ready(s,True)
@@ -174,9 +205,22 @@ def test(t,kit):
                 break
         else:
             raise RuntimeError('Player list not received')
-        result['stage']='restart'
-        call(s,'restart')
+        if 'upload' in result:
+            result['stage']='play client'
+            result['play']=player(s)
+            print('PLAY',k,result['play'],flush=True)
+            call(s,'stop')
+            configure_client_lab(s,False)
+            result['stage']='online restart'
+            call(s,'start')
+        else:
+            result['stage']='restart'
+            call(s,'restart')
         check(ready(s)==result['version'],'Version changed after restart')
+        if 'upload' in result:
+            props=base64.b64decode(call(s,'read',path='server.properties')['data'])
+            check(b'online-mode=true' in props,'Server did not return to online mode')
+            result['onlineRestart']=True
         call(s,'stop')
         result['stage']='world'
         path='world/level.dat'
@@ -200,7 +244,7 @@ def test(t,kit):
             logs=call(s,'logs')['text'].splitlines()
             lines=[x for x in logs if re.search('error|fail|denied|read-only|exception|starting|Done |players|version|started',x,re.I)
                    and not re.search(r'pass(word)?|credentials|secret|token|https?://|private key',x,re.I)]
-            print('Diagnostic',k,[x[-165:] for x in lines[-5:]],flush=True)
+            print('Diagnostic',k,[x[-190:] for x in lines[-10:]],flush=True)
         except Exception:
             pass
     finally:
